@@ -2,6 +2,7 @@
 import express from 'express';
 import Interest from '../models/Interests.js'; 
 import { authenticate } from '../middleware/authMiddleware.js';
+import { createEmptyInterests, normalizeInterests } from '../utils/interests.js';
 
 
 const router = express.Router();
@@ -14,10 +15,16 @@ router.get('/interests/me', async (req, res) => {
     const userInterests = await Interest.findOne({ userId: req.user._id.toString() });
 
     if (!userInterests) {
-      return res.status(404).json({ message: 'No interests found for this user' });
+      return res.status(200).json({
+        message: 'No interests found for this user yet.',
+        interests: createEmptyInterests()
+      });
     }
 
-    res.status(200).json(userInterests);
+    res.status(200).json({
+      message: 'Interests fetched successfully.',
+      interests: userInterests.getNormalizedInterests()
+    });
   } catch (error) {
     console.error('Error fetching interests:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -30,20 +37,28 @@ router.post('/interests/save', async (req, res) => {
     const { interests } = req.body;
     const userId = req.user._id.toString();
 
-    if (!userId || !interests) {
-      return res.status(400).json({ message: 'UserId and interests are required' });
+    if (!interests || typeof interests !== 'object') {
+      return res.status(400).json({ message: 'A valid interests payload is required.' });
     }
+
+    const normalizedInterests = normalizeInterests(interests);
 
     let userInterests = await Interest.findOne({ userId });
 
     if (userInterests) {
-      userInterests.interests = interests;
+      userInterests.interests = normalizedInterests;
       await userInterests.save();
-      return res.status(200).json({ message: 'Interests updated successfully', interests: userInterests });
+      return res.status(200).json({
+        message: 'Interests updated successfully',
+        interests: userInterests.getNormalizedInterests()
+      });
     } else {
-      userInterests = new Interest({ userId, interests });
+      userInterests = new Interest({ userId, interests: normalizedInterests });
       await userInterests.save();
-      return res.status(201).json({ message: 'Interests saved successfully', interests: userInterests });
+      return res.status(201).json({
+        message: 'Interests saved successfully',
+        interests: userInterests.getNormalizedInterests()
+      });
     }
   } catch (error) {
     console.error('Error saving interests:', error);

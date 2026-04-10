@@ -3,33 +3,65 @@ import { ChevronLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
 
+const createEmptyInterests = () => ({
+  hobbies: [],
+  books: [],
+  content: [],
+  communicationStyle: [],
+  friendQualities: [],
+  music: [],
+  movies: []
+});
+
+const normalizeInterests = (input = {}) => {
+  const base = createEmptyInterests();
+
+  for (const category of Object.keys(base)) {
+    const values = Array.isArray(input[category]) ? input[category] : [];
+    base[category] = [...new Set(
+      values
+        .filter((value) => typeof value === 'string')
+        .map((value) => value.trim().toLowerCase().replace(/\s+/g, ' '))
+        .filter(Boolean)
+    )];
+  }
+
+  return base;
+};
+
+const interestSections = [
+  { category: 'hobbies', title: 'What type of Hobbies do you have?', options: ['traveling', 'reading', 'art', 'music & singing', 'fitness & sports', 'dancing'] },
+  { category: 'books', title: 'What Type of books do you enjoy?', options: ['fiction', 'mystery', 'romance', 'scifi', 'motivational', 'nonfiction'] },
+  { category: 'content', title: 'What type of content do you consume the most?', options: ['movies & tv shows', 'music & podcasts', 'books & comics', 'content creation', 'gaming & esports', 'theater'] },
+  { category: 'communicationStyle', title: "What's your preferred way of communicating?", options: ['in-person communication', 'texting', 'voice notes & calls', 'writing (letters)', 'through memes', 'i prefer listening rather than talking'] },
+  { category: 'music', title: 'What type of music do you like?', options: ['rock', 'pop', 'lo-fi & chill', 'instrumental', 'rap', 'classical'] },
+  { category: 'movies', title: 'What type of movies do you like?', options: ['action', 'mystery & crime', 'sci-fi', 'horror & thriller', 'drama', 'romance'] },
+  { category: 'friendQualities', title: "What's the most important quality in a friend?", options: ['understanding', 'shared interests', 'loyalty & trust', "honesty, even if it's hard to hear", 'giving me space while still being there', 'encouragement and motivating me to grow'] }
+];
+
 function InterestsPage() {
   const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(true);
-  const [interests, setInterests] = useState({
-    hobbies: [],
-    books: [],
-    content: [],
-    communicationStyle: [],
-    friendQualities: [],
-    music: [],
-    movies: []
-  });
+  const [interests, setInterests] = useState(createEmptyInterests());
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
   useEffect(() => {
     const fetchInterests = async () => {
       try {
+        setLoading(true);
         const data = await apiRequest('/api/interests/me');
-        if (data?.interests) {
-          setInterests(data.interests);
-          setIsEditing(false);
-        }
-      } catch (_err) {
-        const savedInterests = localStorage.getItem('userInterests');
-        if (savedInterests) {
-          setInterests(JSON.parse(savedInterests));
-          setIsEditing(false);
-        }
+        const normalized = normalizeInterests(data?.interests);
+        setInterests(normalized);
+        localStorage.setItem('userInterests', JSON.stringify(normalized));
+        setIsEditing(false);
+      } catch (err) {
+        console.error('Error fetching interests:', err);
+        setError('Unable to load saved interests right now.');
+      } finally {
+        setLoading(false);
       }
     };
 
@@ -38,6 +70,10 @@ function InterestsPage() {
 
   const handleCheckboxChange = (category, option) => {
     if (!isEditing) return;
+
+    setError('');
+    setMessage('');
+
     setInterests((prev) => {
       const updated = { ...prev };
       updated[category] = updated[category].includes(option)
@@ -48,12 +84,27 @@ function InterestsPage() {
   };
 
   const handleSave = async () => {
-    localStorage.setItem('userInterests', JSON.stringify(interests));
-    await apiRequest('/api/interests/save', {
-      method: 'POST',
-      body: JSON.stringify({ interests })
-    });
-    setIsEditing(false);
+    try {
+      setSaving(true);
+      setError('');
+      setMessage('');
+
+      const normalized = normalizeInterests(interests);
+      const response = await apiRequest('/api/interests/save', {
+        method: 'POST',
+        body: JSON.stringify({ interests: normalized })
+      });
+
+      setInterests(normalizeInterests(response.interests));
+      localStorage.setItem('userInterests', JSON.stringify(normalized));
+      setIsEditing(false);
+      setMessage(response.message || 'Interests saved successfully.');
+    } catch (err) {
+      console.error('Error saving interests:', err);
+      setError(err.message || 'Failed to save interests.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const renderCheckbox = (category, option, label) => {
@@ -90,16 +141,12 @@ function InterestsPage() {
 
       <div className="w-[80%] h-[90%] bg-[#E2D6C3] rounded-lg p-4 shadow-md border border-[#B29A86] flex flex-col">
         <h1 className="text-4xl font-slackey text-center text-[#5A3E2B] mb-6">Interests</h1>
+        {error && <div className="mb-4 rounded bg-red-100 px-4 py-3 text-sm text-red-700">{error}</div>}
+        {message && <div className="mb-4 rounded bg-emerald-100 px-4 py-3 text-sm text-emerald-700">{message}</div>}
         <div className="grid grid-cols-2 gap-6 flex-grow">
-          {[
-            { category: 'hobbies', title: 'What type of Hobbies do you have?', options: ['traveling', 'reading', 'art', 'music & Singing', 'fitness & Sports', 'dancing'] },
-            { category: 'books', title: 'What Type of books do you enjoy?', options: ['fiction', 'mystery', 'romance', 'scifi', 'motivational', 'nonfiction'] },
-            { category: 'content', title: 'What type of content do you consume the most?', options: ['movies & TV shows', 'music & Podcasts', 'books & Comics', 'content creation', 'gaming & Esports', 'theater'] },
-            { category: 'communicationStyle', title: "What's your preferred way of communicating?", options: ['in-person communication', 'texting', 'voice notes & Calls', 'writing (letters)', 'through memes', 'I prefer listening rather than talking'] },
-            { category: 'music', title: 'What type of music do you like?', options: ['rock', 'pop', 'lo-fi & chill', 'instrumental', 'rap', 'classical'] },
-            { category: 'movies', title: 'What type of movies do you like?', options: ['action', 'mystery & Crime', 'sci-fi', 'horror & Thriller', 'drama', 'romance'] },
-            { category: 'friendQualities', title: "What's the most important quality in a friend?", options: ['understanding', 'shared Interests', 'loyalty & Trust', "Honesty, even if it's hard to hear", 'Giving me space while still being there', 'Encouragement and motivating me to grow'] }
-          ].map(({ category, title, options }) => (
+          {loading ? (
+            <div className="col-span-2 flex items-center justify-center text-stone-700">Loading your interests...</div>
+          ) : interestSections.map(({ category, title, options }) => (
             <div key={category} className="p-4">
               <h2 className="text-lg font-sans mb-4 text-[#5A3E2B]">{title}</h2>
               <div className="grid grid-cols-3 gap-1">
@@ -112,14 +159,18 @@ function InterestsPage() {
         <div className="flex justify-end mt-3 space-x-2">
           <button
             onClick={handleSave}
-            disabled={!isEditing}
-            className={`px-6 py-2 text-sm rounded-md ${isEditing ? 'bg-[#8B5A2B] hover:bg-[#7A4D25] text-white' : 'bg-[#D6B59E] text-[#8B5A2B] cursor-not-allowed'}`}
+            disabled={!isEditing || saving || loading}
+            className={`px-6 py-2 text-sm rounded-md ${isEditing && !saving && !loading ? 'bg-[#8B5A2B] hover:bg-[#7A4D25] text-white' : 'bg-[#D6B59E] text-[#8B5A2B] cursor-not-allowed'}`}
           >
-            Save
+            {saving ? 'Saving...' : 'Save'}
           </button>
           <button
-            onClick={() => setIsEditing(true)}
-            disabled={isEditing}
+            onClick={() => {
+              setIsEditing(true);
+              setError('');
+              setMessage('');
+            }}
+            disabled={isEditing || loading}
             className={`px-6 py-2 text-sm rounded-md ${!isEditing ? 'bg-[#8B5A2B] hover:bg-[#7A4D25] text-white' : 'bg-[#D6B59E] text-[#8B5A2B] cursor-not-allowed'}`}
           >
             Edit
