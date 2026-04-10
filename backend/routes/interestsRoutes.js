@@ -1,16 +1,17 @@
 // routes/interestRoutes.js
 import express from 'express';
 import Interest from '../models/Interests.js'; 
+import { authenticate } from '../middleware/authMiddleware.js';
 
 
 const router = express.Router();
 
-// Get interests for a specific user
-router.get('/interests/:userId', async (req, res) => {
-  try {
-    const { userId } = req.params;
+router.use(authenticate);
 
-    const userInterests = await Interest.findOne({ userId });
+// Get interests for current user
+router.get('/interests/me', async (req, res) => {
+  try {
+    const userInterests = await Interest.findOne({ userId: req.user._id.toString() });
 
     if (!userInterests) {
       return res.status(404).json({ message: 'No interests found for this user' });
@@ -26,7 +27,8 @@ router.get('/interests/:userId', async (req, res) => {
 // Save interests for a user
 router.post('/interests/save', async (req, res) => {
   try {
-    const { userId, interests } = req.body;
+    const { interests } = req.body;
+    const userId = req.user._id.toString();
 
     if (!userId || !interests) {
       return res.status(400).json({ message: 'UserId and interests are required' });

@@ -253,8 +253,6 @@ export default function HelpAndSupport() {
                     <h3 className="text-lg font-medium text-black mb-2">Can I use it without chatting with others?</h3>
                     <p>Absolutely! Our Solo Engagement Mode lets you enjoy Social-ish without any social interaction. You can use wellness tools, play anxiety-relief games, talk to the AI chatbot, read calming content, and practice guided journaling—all without engaging with other users.</p>
                   </div>
-
-
                 </div>
               </div>
             )}

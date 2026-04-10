@@ -1,10 +1,10 @@
 import React from 'react';
-import { Link2, CircleUserRound } from 'lucide-react';
+import { CircleUserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../contexts/authContext'; // Import the auth context
+import { useAuth } from '../contexts/authContext';
 
 const Navbar = () => {
-    const { currentUser } = useAuth(); // Get current user
+    const { currentUser, logout } = useAuth();
 
     return (
         <nav className="flex justify-between items-center p-4 shadow-light">
@@ -52,9 +52,12 @@ const Navbar = () => {
                         <Link to="/signup" className="font-bold hover:text-amber-700">Signup</Link>
                     </>
                 ) : (
-                    <Link to="/profile">
-                        <CircleUserRound className="text-black hover:text-amber-700 cursor-pointer" />
-                    </Link>
+                    <>
+                        <Link to="/profile">
+                            <CircleUserRound className="text-black hover:text-amber-700 cursor-pointer" />
+                        </Link>
+                        <button onClick={logout} className="font-bold hover:text-amber-700">Logout</button>
+                    </>
                 )}
             </div>
         </nav>

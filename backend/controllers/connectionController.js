@@ -7,7 +7,8 @@ import { User, ConnectionRequest } from '../models/index.js';
  */
 export const sendConnectionRequest = async (req, res) => {
   try {
-    const { senderId, receiverId } = req.body;
+    const senderId = req.user._id.toString();
+    const { receiverId } = req.body;
 
     if (!senderId || !receiverId) {
       return res.status(400).json({ 
@@ -90,6 +91,7 @@ export const acceptConnectionRequest = async (req, res) => {
 
     const request = await ConnectionRequest.findOne({
       _id: requestId,
+      receiver: req.user._id,
       status: 'pending'
     });
 
@@ -143,6 +145,7 @@ export const rejectConnectionRequest = async (req, res) => {
 
     const request = await ConnectionRequest.findOne({
       _id: requestId,
+      receiver: req.user._id,
       status: 'pending'
     });
 
@@ -175,21 +178,12 @@ export const rejectConnectionRequest = async (req, res) => {
  */
 export const getPendingRequests = async (req, res) => {
   try {
-    const { userId } = req.params;
-
-    if (!userId) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Missing required parameter: userId'
-      });
-    }
-
     const pendingRequests = await ConnectionRequest.find({
-      receiver: new mongoose.Types.ObjectId(userId),
+      receiver: new mongoose.Types.ObjectId(req.user._id),
       status: 'pending'
     }).populate({
       path: 'sender',
-      select: 'name profileImage interests'
+      select: 'name username email profileImage interests profilePictureIndex status'
     });
 
     const formattedRequests = pendingRequests.map(request => ({
@@ -197,8 +191,12 @@ export const getPendingRequests = async (req, res) => {
       sender: {
         id: request.sender._id,
         name: request.sender.name,
+        username: request.sender.username,
+        email: request.sender.email,
         profileImage: request.sender.profileImage,
-        interests: request.sender.interests
+        interests: request.sender.interests,
+        profilePictureIndex: request.sender.profilePictureIndex,
+        status: request.sender.status
       },
       createdAt: request.createdAt
     }));
@@ -210,6 +208,45 @@ export const getPendingRequests = async (req, res) => {
       success: false, 
       message: 'Failed to fetch pending requests',
       error: error.message 
+    });
+  }
+};
+
+export const removeFriend = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { friendId } = req.body;
+
+    if (!friendId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Missing required field: friendId'
+      });
+    }
+
+    await User.findByIdAndUpdate(userId, { $pull: { friends: friendId } });
+    await User.findByIdAndUpdate(friendId, { $pull: { friends: userId } });
+
+    await ConnectionRequest.updateMany(
+      {
+        $or: [
+          { sender: userId, receiver: friendId },
+          { sender: friendId, receiver: userId }
+        ]
+      },
+      { status: 'rejected' }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Friend removed successfully'
+    });
+  } catch (error) {
+    console.error('Error removing friend:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to remove friend',
+      error: error.message
     });
   }
 };

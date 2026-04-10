@@ -12,9 +12,7 @@ const GameCabinet = ({ game, isHovered, isSelected, onHover, onSelect }) => {
     >
       {/* Cabinet Image Container */}
       <div className="relative mb-4 transform transition-all duration-300 hover:scale-105">
-        {/* REPLACE THIS IMAGE TAG WITH YOUR CUSTOM PNG CABINET IMAGE */}
         <div className="relative w-36 h-44">
-          {/* Cabinet Base Image - This is your non-highlighted cabinet */}
           <img 
             src={game.cabinetImage} 
             alt={`${game.name} cabinet`} 
@@ -46,7 +44,6 @@ const GamesPage = () => {
   // Audio ref for background music
   const backgroundAudioRef = useRef(null);
   
-  // REPLACE THE IMAGE PATHS WITH YOUR ACTUAL PNG IMAGE PATHS
   const games = [
     { 
       id: 'flappy-bird', 

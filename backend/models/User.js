@@ -9,6 +9,13 @@ const UserSchema = new Schema({
     required: true,
     trim: true
   },
+  username: {
+    type: String,
+    required: true,
+    unique: true,
+    trim: true,
+    lowercase: true
+  },
   email: {
     type: String,
     required: true,
@@ -18,11 +25,48 @@ const UserSchema = new Schema({
   },
   password: {
     type: String,
-    required: true
+    default: null
+  },
+  authProvider: {
+    type: String,
+    enum: ['email', 'google'],
+    default: 'email'
+  },
+  googleId: {
+    type: String,
+    default: null
+  },
+  resetPasswordToken: {
+    type: String,
+    default: null
+  },
+  resetPasswordExpires: {
+    type: Date,
+    default: null
   },
   profileImage: {
     type: String,
     default: '/assets/default-avatar.jpg'
+  },
+  dob: {
+    type: String,
+    default: ''
+  },
+  gender: {
+    type: String,
+    default: ''
+  },
+  phoneNo: {
+    type: String,
+    default: ''
+  },
+  status: {
+    type: String,
+    default: "Hey there! I'm using Social-ish"
+  },
+  profilePictureIndex: {
+    type: Number,
+    default: 0
   },
   interests: [{
     type: String,
@@ -46,6 +90,13 @@ const UserSchema = new Schema({
 UserSchema.pre('save', function(next) {
   this.updatedAt = Date.now();
   next();
+});
+
+UserSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    delete ret.password;
+    return ret;
+  }
 });
 
 const User = model('User', UserSchema);

@@ -1,8 +1,14 @@
-// src/contexts/AuthContext.js
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { auth,db } from '../../firebase/firebase';
-import { onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import {
+  clearSession,
+  fetchCurrentUser,
+  getStoredUser,
+  login,
+  loginWithGoogle,
+  signup,
+  updateCurrentUser
+} from '../../services/authService';
+import { getAuthToken } from '../../lib/api';
 
 const AuthContext = createContext();
 
@@ -11,45 +17,80 @@ export function useAuth() {
 }
 
 export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(null);
-  const [userData, setUserData] = useState(null);
+  const [currentUser, setCurrentUser] = useState(getStoredUser());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      
-      if (user) {
-        // Fetch additional user data from Firestore
-        try {
-          const userDocRef = doc(db, "users", user.uid);
-          const userDoc = await getDoc(userDocRef);
-          
-          if (userDoc.exists()) {
-            setUserData(userDoc.data());
-          }
-        } catch (error) {
-          console.error("Error fetching user data:", error);
-        }
-      } else {
-        setUserData(null);
+    const bootstrapAuth = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        setLoading(false);
+        return;
       }
-      
-      setLoading(false);
-    });
 
-    return unsubscribe;
+      try {
+        const user = await fetchCurrentUser();
+        setCurrentUser(user);
+      } catch (error) {
+        console.error('Error restoring auth session:', error);
+        clearSession();
+        setCurrentUser(null);
+      }
+
+      setLoading(false);
+    };
+
+    bootstrapAuth();
   }, []);
+
+  const handleSignup = async (payload) => {
+    const user = await signup(payload);
+    setCurrentUser(user);
+    return user;
+  };
+
+  const handleLogin = async (payload) => {
+    const user = await login(payload);
+    setCurrentUser(user);
+    return user;
+  };
+
+  const handleGoogleLogin = async (credential) => {
+    const user = await loginWithGoogle(credential);
+    setCurrentUser(user);
+    return user;
+  };
+
+  const handleUpdateUser = async (payload) => {
+    const user = await updateCurrentUser(payload);
+    setCurrentUser(user);
+    return user;
+  };
+
+  const logout = () => {
+    clearSession();
+    setCurrentUser(null);
+  };
 
   const value = {
     currentUser,
-    userData,
-    isAuthenticated: !!currentUser
+    isAuthenticated: !!currentUser,
+    loading,
+    signup: handleSignup,
+    login: handleLogin,
+    loginWithGoogle: handleGoogleLogin,
+    updateUser: handleUpdateUser,
+    logout,
+    refreshUser: async () => {
+      const user = await fetchCurrentUser();
+      setCurrentUser(user);
+      return user;
+    }
   };
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
 }

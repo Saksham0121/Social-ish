@@ -1,6 +1,11 @@
-# Nearby Users Finder Backend
+# Social-ish Backend
 
-This is the backend service for the nearby users finder feature. It handles user location tracking, proximity detection, and connection requests.
+This backend now handles both app features and authentication. Firebase auth has been replaced with:
+
+- JWT access tokens
+- `bcrypt` password hashing
+- Email + password signup/login
+- Google OAuth token verification
 
 ## Features
 
@@ -8,6 +13,8 @@ This is the backend service for the nearby users finder feature. It handles user
 - **Proximity Detection**: Find users within a specified distance radius
 - **Connection Management**: Send, accept, and reject connection requests
 - **Automatic Data Cleanup**: Expired location data is automatically removed
+- **JWT Authentication**: Backend-issued tokens protect profile, friends, and interests routes
+- **Google Sign-In**: Google ID tokens are verified server-side before issuing app JWTs
 
 ## Technology Stack
 
@@ -36,14 +43,35 @@ This is the backend service for the nearby users finder feature. It handles user
    npm install
    ```
 
-3. Create a `.env` file based on the provided `.env.example`:
+3. Create a `.env` file from the example:
    ```
    cp .env.example .env
    ```
 
-4. Update the `.env` file with your MongoDB connection URI and other settings.
+4. Update the `.env` file with your MongoDB connection URI and auth settings:
+   ```
+   MONGODB_URI=mongodb://localhost:27017/socialish
+   PORT=3001
+   FRONTEND_URL=http://localhost:5173
+   JWT_SECRET=replace-this-with-a-long-random-secret
+   GOOGLE_CLIENT_ID=your-google-oauth-client-id
+   PASSWORD_RESET_URL=http://localhost:5173/reset-password
+   RESEND_API_KEY=re_your_resend_api_key
+   RESEND_FROM_EMAIL=Social-ish <onboarding@resend.dev>
+   ```
 
-5. Start the server:
+5. In the frontend folder, create its `.env` too:
+   ```
+   cp .env.example .env
+   ```
+
+6. Set the frontend env values:
+   ```
+   VITE_API_BASE_URL=http://localhost:3001
+   VITE_GOOGLE_CLIENT_ID=your-google-oauth-client-id
+   ```
+
+7. Start the server:
    ```
    npm start
    ```
@@ -54,6 +82,22 @@ This is the backend service for the nearby users finder feature. It handles user
    ```
 
 ## API Endpoints
+
+### Auth API
+
+- `POST /api/auth/signup` - Create account with email/password
+- `POST /api/auth/login` - Login with username/email and password
+- `POST /api/auth/google` - Exchange Google credential for app JWT
+- `GET /api/auth/me` - Get current authenticated user
+- `POST /api/auth/forgot-password` - Email a reset link
+- `POST /api/auth/reset-password` - Set a new password with a valid reset token
+
+### Users API
+
+- `PUT /api/users/me` - Update current profile
+- `GET /api/users/friends` - Get current user's friends
+- `GET /api/users/search?q=...` - Search users
+- `GET /api/users/discover` - Get suggested users
 
 ### Location API
 
