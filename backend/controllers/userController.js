@@ -1,5 +1,11 @@
+import mongoose from 'mongoose';
 import User from '../models/User.js';
+import Interest from '../models/Interests.js';
+import Location from '../models/Location.js';
+import ConnectionRequest from '../models/ConnectionRequest.js';
 import { sanitizeUser } from '../utils/auth.js';
+import { createEmptyInterests } from '../utils/interests.js';
+import { rankNearbyUsers } from '../src/services/matchingService.js';
 
 const publicUserFields = 'name username email status profilePictureIndex profileImage friends';
 
@@ -85,5 +91,141 @@ export const discoverUsers = async (req, res) => {
   } catch (error) {
     console.error('Discover users error:', error);
     return res.status(500).json({ message: 'Failed to discover users.' });
+  }
+};
+
+export const getNearbyMatches = async (req, res) => {
+  try {
+    const { latitude, longitude, maxDistance = 100 } = req.query;
+
+    if (!latitude || !longitude) {
+      return res.status(400).json({
+        message: 'Latitude and longitude are required.'
+      });
+    }
+
+    const parsedLatitude = Number(latitude);
+    const parsedLongitude = Number(longitude);
+    const parsedMaxDistance = Number(maxDistance);
+
+    if (
+      !Number.isFinite(parsedLatitude) ||
+      !Number.isFinite(parsedLongitude) ||
+      !Number.isFinite(parsedMaxDistance)
+    ) {
+      return res.status(400).json({
+        message: 'Latitude, longitude, and maxDistance must be valid numbers.'
+      });
+    }
+
+    const currentUserId = req.user._id;
+    const timeThreshold = new Date(Date.now() - 5 * 60 * 1000);
+
+    const [currentUserInterestDoc, nearbyLocations, pendingRequests] = await Promise.all([
+      Interest.findOne({ userId: currentUserId.toString() }),
+      Location.aggregate([
+        {
+          $geoNear: {
+            near: {
+              type: 'Point',
+              coordinates: [parsedLongitude, parsedLatitude]
+            },
+            distanceField: 'distanceInMeters',
+            maxDistance: parsedMaxDistance,
+            spherical: true,
+            query: {
+              userId: { $ne: new mongoose.Types.ObjectId(currentUserId) },
+              timestamp: { $gte: timeThreshold }
+            }
+          }
+        }
+      ]),
+      ConnectionRequest.find({
+        status: 'pending',
+        $or: [
+          { sender: currentUserId },
+          { receiver: currentUserId }
+        ]
+      }).select('sender receiver')
+    ]);
+
+    const excludedIds = new Set([
+      currentUserId.toString(),
+      ...req.user.friends.map((friendId) => friendId.toString())
+    ]);
+
+    for (const request of pendingRequests) {
+      excludedIds.add(request.sender.toString());
+      excludedIds.add(request.receiver.toString());
+    }
+
+    const candidateLocations = nearbyLocations.filter(
+      (location) => !excludedIds.has(location.userId.toString())
+    );
+
+    if (candidateLocations.length === 0) {
+      return res.status(200).json({
+        matches: [],
+        meta: {
+          totalCandidates: 0,
+          maxDistanceInMeters: parsedMaxDistance
+        }
+      });
+    }
+
+    const candidateIds = candidateLocations.map((location) => location.userId.toString());
+
+    const [users, interestDocs] = await Promise.all([
+      User.find({ _id: { $in: candidateIds } }).select(publicUserFields),
+      Interest.find({ userId: { $in: candidateIds } })
+    ]);
+
+    const userMap = new Map(users.map((user) => [user._id.toString(), user]));
+    const interestMap = new Map(
+      interestDocs.map((doc) => [doc.userId.toString(), doc.getNormalizedInterests()])
+    );
+
+    const currentUserInterests = currentUserInterestDoc?.getNormalizedInterests() || createEmptyInterests();
+
+    const candidates = candidateLocations
+      .map((location) => {
+        const user = userMap.get(location.userId.toString());
+        if (!user) {
+          return null;
+        }
+
+        return {
+          _id: user._id.toString(),
+          name: user.name,
+          username: user.username,
+          email: user.email,
+          status: user.status,
+          profileImage: user.profileImage,
+          profilePictureIndex: user.profilePictureIndex,
+          interests: interestMap.get(user._id.toString()) || createEmptyInterests(),
+          distanceInMeters: location.distanceInMeters,
+          latitude: location.location.coordinates[1],
+          longitude: location.location.coordinates[0],
+          lastActive: location.timestamp
+        };
+      })
+      .filter(Boolean);
+
+    const rankedMatches = rankNearbyUsers({
+      sourceInterests: currentUserInterests,
+      candidates,
+      maxDistanceInMeters: parsedMaxDistance
+    });
+
+    return res.status(200).json({
+      matches: rankedMatches,
+      meta: {
+        totalCandidates: rankedMatches.length,
+        maxDistanceInMeters: parsedMaxDistance
+      }
+    });
+  } catch (error) {
+    console.error('Get nearby matches error:', error);
+    return res.status(500).json({ message: 'Failed to fetch nearby matches.' });
   }
 };

@@ -9,9 +9,10 @@ import { User, Location } from '../models/index.js';
  */
 export const broadcastLocation = async (req, res) => {
   try {
-    const { userId, latitude, longitude, timestamp } = req.body;
+    const { latitude, longitude, timestamp } = req.body;
+    const userId = req.user?._id?.toString() || req.body.userId;
 
-    if (!userId || !latitude || !longitude) {
+    if (!userId || latitude === undefined || longitude === undefined) {
       return res.status(400).json({ 
         success: false, 
         message: 'Missing required fields: userId, latitude, longitude'

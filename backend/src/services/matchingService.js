@@ -20,6 +20,8 @@ const CATEGORY_LABELS = {
   movies: 'Movies'
 };
 
+const clamp = (value, minimum, maximum) => Math.min(Math.max(value, minimum), maximum);
+
 const toSet = (values) => new Set(values);
 
 const getSharedValues = (leftValues, rightValues) => {
@@ -121,10 +123,62 @@ export const scoreInterestCompatibility = (sourceInterests = {}, candidateIntere
   };
 };
 
+export const calculateProximityScore = (distanceInMeters, maxDistanceInMeters = 100) => {
+  if (!Number.isFinite(distanceInMeters) || !Number.isFinite(maxDistanceInMeters) || maxDistanceInMeters <= 0) {
+    return 0;
+  }
+
+  const normalized = clamp(1 - (distanceInMeters / maxDistanceInMeters), 0, 1);
+  return Math.round(normalized * 100);
+};
+
+export const buildNearbyMatch = ({
+  sourceInterests,
+  candidate,
+  distanceInMeters,
+  maxDistanceInMeters = 100,
+  interestWeight = 0.8,
+  proximityWeight = 0.2
+}) => {
+  const interestMatch = scoreInterestCompatibility(sourceInterests, candidate.interests);
+  const proximityScore = calculateProximityScore(distanceInMeters, maxDistanceInMeters);
+  const score = Math.round(
+    (interestMatch.score * interestWeight) + (proximityScore * proximityWeight)
+  );
+
+  return {
+    ...candidate,
+    match: {
+      ...interestMatch,
+      score,
+      interestScore: interestMatch.score,
+      proximityScore,
+      distanceInMeters: Math.round(distanceInMeters),
+      maxDistanceInMeters
+    }
+  };
+};
+
 export const rankUsersByInterestCompatibility = (sourceInterests, candidates = []) =>
   candidates
     .map((candidate) => ({
       ...candidate,
       match: scoreInterestCompatibility(sourceInterests, candidate.interests)
     }))
+    .sort((left, right) => right.match.score - left.match.score);
+
+export const rankNearbyUsers = ({
+  sourceInterests,
+  candidates = [],
+  maxDistanceInMeters = 100
+}) =>
+  candidates
+    .map((candidate) =>
+      buildNearbyMatch({
+        sourceInterests,
+        candidate,
+        distanceInMeters: candidate.distanceInMeters,
+        maxDistanceInMeters
+      })
+    )
     .sort((left, right) => right.match.score - left.match.score);
