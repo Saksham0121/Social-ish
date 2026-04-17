@@ -1,4 +1,9 @@
-import { INTEREST_CATEGORIES, createEmptyInterests, normalizeInterests } from '../../utils/interests.js';
+import {
+  INTEREST_CATEGORIES,
+  createEmptyInterests,
+  normalizeInterests,
+  countInterestSelections
+} from '../../utils/interests.js';
 
 export const INTEREST_WEIGHTS = {
   hobbies: 0.25,
@@ -142,6 +147,8 @@ export const buildNearbyMatch = ({
 }) => {
   const interestMatch = scoreInterestCompatibility(sourceInterests, candidate.interests);
   const proximityScore = calculateProximityScore(distanceInMeters, maxDistanceInMeters);
+  const sourceInterestCount = countInterestSelections(sourceInterests);
+  const candidateInterestCount = countInterestSelections(candidate.interests);
   const score = Math.round(
     (interestMatch.score * interestWeight) + (proximityScore * proximityWeight)
   );
@@ -153,6 +160,9 @@ export const buildNearbyMatch = ({
       score,
       interestScore: interestMatch.score,
       proximityScore,
+      sourceInterestCount,
+      candidateInterestCount,
+      hasMeaningfulInterestOverlap: interestMatch.totalSharedCount > 0,
       distanceInMeters: Math.round(distanceInMeters),
       maxDistanceInMeters
     }

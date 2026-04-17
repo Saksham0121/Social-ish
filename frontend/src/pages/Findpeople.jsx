@@ -29,6 +29,7 @@ export default function BluetoothFinderPage() {
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('Share your location to find people nearby.');
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [meta, setMeta] = useState(null);
 
   const fetchNearbyMatches = async ({ silent = false } = {}) => {
     if (!navigator.geolocation) {
@@ -64,10 +65,15 @@ export default function BluetoothFinderPage() {
           );
 
           setMatches(response.matches || []);
+          setMeta(response.meta || null);
           setLastUpdated(new Date());
 
-          if ((response.matches || []).length > 0) {
+          if (response.meta?.reason === 'missing_user_interests') {
+            setStatusMessage('Add your interests first so we can calculate meaningful nearby matches.');
+          } else if ((response.matches || []).length > 0) {
             setStatusMessage('We found nearby people you are likely to vibe with.');
+          } else if (response.meta?.reason === 'no_meaningful_matches') {
+            setStatusMessage('People may be nearby, but we did not find strong enough shared-interest matches yet.');
           } else {
             setStatusMessage('No strong nearby matches right now. Keep scanning while others join.');
           }
@@ -127,11 +133,13 @@ export default function BluetoothFinderPage() {
 
     if (isScanning) {
       setIsScanning(false);
+      setMeta(null);
       setStatusMessage('Scanning stopped. Start again when you want fresh nearby matches.');
       return;
     }
 
     setMatches([]);
+    setMeta(null);
     setIsScanning(true);
   };
 
@@ -143,6 +151,10 @@ export default function BluetoothFinderPage() {
       });
 
       setMatches((prev) => prev.filter((person) => person._id !== receiverId));
+      setMeta((prev) => prev ? {
+        ...prev,
+        totalCandidates: Math.max((prev.totalCandidates || 1) - 1, 0)
+      } : prev);
       setStatusMessage('Friend request sent. We removed that person from active suggestions.');
     } catch (err) {
       setError(err.message || 'Failed to send request.');
@@ -203,6 +215,26 @@ export default function BluetoothFinderPage() {
         </div>
 
         {error && <div className="mb-4 rounded bg-red-100 p-3 text-red-700">{error}</div>}
+        {meta?.reason === 'missing_user_interests' && (
+          <div className="mb-4 rounded bg-amber-100 p-4 text-amber-900">
+            <p className="font-semibold">Add your interests first</p>
+            <p className="text-sm mt-1">We need your interests to match you with nearby people you will genuinely connect with.</p>
+            <button
+              onClick={() => navigate('/interests')}
+              className="mt-3 rounded-lg bg-amber-900 px-4 py-2 text-white"
+            >
+              Go To Interests
+            </button>
+          </div>
+        )}
+        {meta?.reason === 'no_meaningful_matches' && !error && (
+          <div className="mb-4 rounded bg-stone-100 p-4 text-stone-700">
+            <p className="font-semibold">No strong nearby matches yet</p>
+            <p className="text-sm mt-1">
+              We filtered out weak suggestions so you only see people with at least one real shared interest.
+            </p>
+          </div>
+        )}
 
         {isFetching && matches.length === 0 && (
           <div className="rounded-3xl bg-white p-8 text-center shadow">
@@ -236,6 +268,15 @@ export default function BluetoothFinderPage() {
                 <span className="flex items-center gap-2">
                   <Users size={16} />
                   {person.match.compatibilityTier}
+                </span>
+              </div>
+
+              <div className="mt-3 flex gap-2 text-xs">
+                <span className="rounded-full bg-stone-100 px-3 py-1 text-stone-700">
+                  Interest score: {person.match.interestScore}%
+                </span>
+                <span className="rounded-full bg-stone-100 px-3 py-1 text-stone-700">
+                  Distance score: {person.match.proximityScore}%
                 </span>
               </div>
 
@@ -283,7 +324,9 @@ export default function BluetoothFinderPage() {
         {!isFetching && isScanning && matches.length === 0 && !error && (
           <div className="rounded-3xl bg-white p-8 text-center shadow">
             <p className="text-stone-700">
-              No nearby matches yet. Try again in a few moments or ask another user to open Find My People nearby.
+              {meta?.reason === 'missing_user_interests'
+                ? 'Add your interests before scanning so we can find meaningful nearby people.'
+                : 'No nearby matches yet. Try again in a few moments or ask another user to open Find My People nearby.'}
             </p>
           </div>
         )}

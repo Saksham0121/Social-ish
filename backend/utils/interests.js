@@ -43,3 +43,9 @@ export const normalizeInterests = (input = {}) => {
 
   return normalized;
 };
+
+export const countInterestSelections = (input = {}) =>
+  INTEREST_CATEGORIES.reduce((total, category) => {
+    const values = Array.isArray(input[category]) ? input[category] : [];
+    return total + values.length;
+  }, 0);

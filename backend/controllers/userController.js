@@ -4,10 +4,12 @@ import Interest from '../models/Interests.js';
 import Location from '../models/Location.js';
 import ConnectionRequest from '../models/ConnectionRequest.js';
 import { sanitizeUser } from '../utils/auth.js';
-import { createEmptyInterests } from '../utils/interests.js';
+import { countInterestSelections, createEmptyInterests } from '../utils/interests.js';
 import { rankNearbyUsers } from '../src/services/matchingService.js';
 
 const publicUserFields = 'name username email status profilePictureIndex profileImage friends';
+const MIN_NEARBY_MATCH_SCORE = 25;
+const MIN_SHARED_INTERESTS = 1;
 
 export const updateMe = async (req, res) => {
   try {
@@ -186,6 +188,19 @@ export const getNearbyMatches = async (req, res) => {
     );
 
     const currentUserInterests = currentUserInterestDoc?.getNormalizedInterests() || createEmptyInterests();
+    const currentUserInterestCount = countInterestSelections(currentUserInterests);
+
+    if (currentUserInterestCount === 0) {
+      return res.status(200).json({
+        matches: [],
+        meta: {
+          totalCandidates: 0,
+          maxDistanceInMeters: parsedMaxDistance,
+          sourceInterestCount: 0,
+          reason: 'missing_user_interests'
+        }
+      });
+    }
 
     const candidates = candidateLocations
       .map((location) => {
@@ -217,11 +232,21 @@ export const getNearbyMatches = async (req, res) => {
       maxDistanceInMeters: parsedMaxDistance
     });
 
+    const meaningfulMatches = rankedMatches.filter(
+      (candidate) =>
+        candidate.match.score >= MIN_NEARBY_MATCH_SCORE &&
+        candidate.match.totalSharedCount >= MIN_SHARED_INTERESTS
+    );
+
     return res.status(200).json({
-      matches: rankedMatches,
+      matches: meaningfulMatches,
       meta: {
-        totalCandidates: rankedMatches.length,
-        maxDistanceInMeters: parsedMaxDistance
+        totalCandidates: meaningfulMatches.length,
+        rawCandidateCount: rankedMatches.length,
+        filteredOutCount: rankedMatches.length - meaningfulMatches.length,
+        maxDistanceInMeters: parsedMaxDistance,
+        sourceInterestCount: currentUserInterestCount,
+        reason: meaningfulMatches.length > 0 ? 'ok' : 'no_meaningful_matches'
       }
     });
   } catch (error) {
