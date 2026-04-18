@@ -75,6 +75,7 @@ export const scoreInterestCompatibility = (sourceInterests = {}, candidateIntere
   const normalizedCandidate = normalizeInterests(candidateInterests);
 
   let weightedScore = 0;
+  let comparableWeight = 0;
   let totalSharedCount = 0;
   let populatedCategoryCount = 0;
   const sharedInterests = createEmptyInterests();
@@ -105,7 +106,11 @@ export const scoreInterestCompatibility = (sourceInterests = {}, candidateIntere
       sharedValues
     };
 
-    weightedScore += similarity * weight;
+    // Only categories both people answered count; a blank one says nothing about fit.
+    if (sourceValues.length > 0 && candidateValues.length > 0) {
+      weightedScore += similarity * weight;
+      comparableWeight += weight;
+    }
 
     if (sharedValues.length > 0) {
       const reason = buildHighlightReason(category, sharedValues);
@@ -115,7 +120,7 @@ export const scoreInterestCompatibility = (sourceInterests = {}, candidateIntere
     }
   }
 
-  const score = Math.round(weightedScore * 100);
+  const score = comparableWeight > 0 ? Math.round((weightedScore / comparableWeight) * 100) : 0;
 
   return {
     score,
@@ -163,7 +168,7 @@ export const buildNearbyMatch = ({
       sourceInterestCount,
       candidateInterestCount,
       hasMeaningfulInterestOverlap: interestMatch.totalSharedCount > 0,
-      distanceInMeters: Math.round(distanceInMeters),
+      distanceInMeters: Number.isFinite(distanceInMeters) ? Math.round(distanceInMeters) : null,
       maxDistanceInMeters
     }
   };
@@ -180,7 +185,9 @@ export const rankUsersByInterestCompatibility = (sourceInterests, candidates = [
 export const rankNearbyUsers = ({
   sourceInterests,
   candidates = [],
-  maxDistanceInMeters = 100
+  maxDistanceInMeters = 100,
+  interestWeight,
+  proximityWeight
 }) =>
   candidates
     .map((candidate) =>
@@ -188,7 +195,9 @@ export const rankNearbyUsers = ({
         sourceInterests,
         candidate,
         distanceInMeters: candidate.distanceInMeters,
-        maxDistanceInMeters
+        maxDistanceInMeters,
+        interestWeight,
+        proximityWeight
       })
     )
     .sort((left, right) => right.match.score - left.match.score);
