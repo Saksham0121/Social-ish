@@ -102,10 +102,27 @@ This backend now handles both app features and authentication. Firebase auth has
 ### Location API
 
 - `POST /api/location/broadcast` - Broadcast user's current location
-  - Body: `{ userId, latitude, longitude, timestamp }`
+  - Body: `{ latitude, longitude }`
 
-- `GET /api/location/nearby` - Find nearby users
+- `GET /api/users/discover-nearby` - Nearby people ranked by shared interests
   - Query params: `latitude`, `longitude`, `maxDistance`
+
+### Events API
+
+People at the same gathering join one event code and are matched with each other, no GPS needed. Events expire after 12 hours.
+
+- `POST /api/events` - Start an event (creator joins automatically)
+  - Body: `{ name? }` → `{ event: { code, name, expiresAt } }`
+- `POST /api/events/join` - Join with a 6-character code
+  - Body: `{ code }`
+- `POST /api/events/leave` - Leave an event
+  - Body: `{ code }`
+- `GET /api/events/:code/matches` - People active in the event (last 5 minutes), ranked by shared interests; also keeps you marked active
+
+### Live updates (Socket.io)
+
+- Emit `registerUser { userId }` → receive `nearbyUpdated` when someone new shares a location within 150m
+- Emit `joinEvent { code }` / `leaveEvent { code }` → receive `eventUpdated` when someone joins or leaves
 
 ### Connections API
 

@@ -10,7 +10,5 @@ router.use(authenticate);
 // POST /api/location/broadcast - Broadcast user location
 router.post('/broadcast', locationController.broadcastLocation);
 
-// GET /api/location/nearby - Find nearby users
-router.get('/nearby', locationController.findNearbyUsers);
 
 export default router;

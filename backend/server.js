@@ -45,6 +45,7 @@ const io = new Server(server, {
     methods: ["GET", "POST"]
   }
 });
+app.set('io', io); // controllers use it to push "refetch" pings
 
 // Store active users
 const activeUsers = new Map(); // userId -> socketId
@@ -56,7 +57,17 @@ io.on('connection', (socket) => {
   socket.on('registerUser', ({ userId, username }) => {
     activeUsers.set(userId, socket.id);
     socketToUser.set(socket.id, userId);
+    socket.join(`user_${userId}`);
     broadcastOnlineUsers();
+  });
+
+  // Rooms only carry "something changed, refetch" pings; data still comes from the authenticated API.
+  socket.on('joinEvent', ({ code } = {}) => {
+    if (typeof code === 'string') socket.join(`event_${code.toUpperCase()}`);
+  });
+
+  socket.on('leaveEvent', ({ code } = {}) => {
+    if (typeof code === 'string') socket.leave(`event_${code.toUpperCase()}`);
   });
 
   socket.on('joinChat', ({ sender, receiver }) => {
@@ -86,8 +97,9 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     const userId = socketToUser.get(socket.id);
     if (userId) {
-      activeUsers.delete(userId);
       socketToUser.delete(socket.id);
+      // A newer socket (e.g. after switching pages) may already own this user.
+      if (activeUsers.get(userId) === socket.id) activeUsers.delete(userId);
       broadcastOnlineUsers();
     }
   });

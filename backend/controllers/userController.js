@@ -10,6 +10,7 @@ import { rankNearbyUsers } from '../src/services/matchingService.js';
 const publicUserFields = 'name username email status profilePictureIndex profileImage friends';
 const MIN_NEARBY_MATCH_SCORE = 25;
 const MIN_SHARED_INTERESTS = 1;
+export const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
 
 export const updateMe = async (req, res) => {
   try {
@@ -120,137 +121,157 @@ export const getNearbyMatches = async (req, res) => {
       });
     }
 
-    const currentUserId = req.user._id;
-    const timeThreshold = new Date(Date.now() - 5 * 60 * 1000);
-
-    const [currentUserInterestDoc, nearbyLocations, pendingRequests] = await Promise.all([
-      Interest.findOne({ userId: currentUserId.toString() }),
-      Location.aggregate([
-        {
-          $geoNear: {
-            near: {
-              type: 'Point',
-              coordinates: [parsedLongitude, parsedLatitude]
-            },
-            distanceField: 'distanceInMeters',
-            maxDistance: parsedMaxDistance,
-            spherical: true,
-            query: {
-              userId: { $ne: new mongoose.Types.ObjectId(currentUserId) },
-              timestamp: { $gte: timeThreshold }
-            }
+    const nearbyLocations = await Location.aggregate([
+      {
+        $geoNear: {
+          near: {
+            type: 'Point',
+            coordinates: [parsedLongitude, parsedLatitude]
+          },
+          distanceField: 'distanceInMeters',
+          maxDistance: parsedMaxDistance,
+          spherical: true,
+          query: {
+            userId: { $ne: new mongoose.Types.ObjectId(req.user._id) },
+            timestamp: { $gte: new Date(Date.now() - ACTIVE_WINDOW_MS) }
           }
         }
-      ]),
-      ConnectionRequest.find({
-        status: 'pending',
-        $or: [
-          { sender: currentUserId },
-          { receiver: currentUserId }
-        ]
-      }).select('sender receiver')
-    ]);
-
-    const excludedIds = new Set([
-      currentUserId.toString(),
-      ...req.user.friends.map((friendId) => friendId.toString())
-    ]);
-
-    for (const request of pendingRequests) {
-      excludedIds.add(request.sender.toString());
-      excludedIds.add(request.receiver.toString());
-    }
-
-    const candidateLocations = nearbyLocations.filter(
-      (location) => !excludedIds.has(location.userId.toString())
-    );
-
-    if (candidateLocations.length === 0) {
-      return res.status(200).json({
-        matches: [],
-        meta: {
-          totalCandidates: 0,
-          maxDistanceInMeters: parsedMaxDistance
-        }
-      });
-    }
-
-    const candidateIds = candidateLocations.map((location) => location.userId.toString());
-
-    const [users, interestDocs] = await Promise.all([
-      User.find({ _id: { $in: candidateIds } }).select(publicUserFields),
-      Interest.find({ userId: { $in: candidateIds } })
-    ]);
-
-    const userMap = new Map(users.map((user) => [user._id.toString(), user]));
-    const interestMap = new Map(
-      interestDocs.map((doc) => [doc.userId.toString(), doc.getNormalizedInterests()])
-    );
-
-    const currentUserInterests = currentUserInterestDoc?.getNormalizedInterests() || createEmptyInterests();
-    const currentUserInterestCount = countInterestSelections(currentUserInterests);
-
-    if (currentUserInterestCount === 0) {
-      return res.status(200).json({
-        matches: [],
-        meta: {
-          totalCandidates: 0,
-          maxDistanceInMeters: parsedMaxDistance,
-          sourceInterestCount: 0,
-          reason: 'missing_user_interests'
-        }
-      });
-    }
-
-    const candidates = candidateLocations
-      .map((location) => {
-        const user = userMap.get(location.userId.toString());
-        if (!user) {
-          return null;
-        }
-
-        return {
-          _id: user._id.toString(),
-          name: user.name,
-          username: user.username,
-          email: user.email,
-          status: user.status,
-          profileImage: user.profileImage,
-          profilePictureIndex: user.profilePictureIndex,
-          interests: interestMap.get(user._id.toString()) || createEmptyInterests(),
-          distanceInMeters: location.distanceInMeters,
-          latitude: location.location.coordinates[1],
-          longitude: location.location.coordinates[0],
-          lastActive: location.timestamp
-        };
-      })
-      .filter(Boolean);
-
-    const rankedMatches = rankNearbyUsers({
-      sourceInterests: currentUserInterests,
-      candidates,
-      maxDistanceInMeters: parsedMaxDistance
-    });
-
-    const meaningfulMatches = rankedMatches.filter(
-      (candidate) =>
-        candidate.match.score >= MIN_NEARBY_MATCH_SCORE &&
-        candidate.match.totalSharedCount >= MIN_SHARED_INTERESTS
-    );
-
-    return res.status(200).json({
-      matches: meaningfulMatches,
-      meta: {
-        totalCandidates: meaningfulMatches.length,
-        rawCandidateCount: rankedMatches.length,
-        filteredOutCount: rankedMatches.length - meaningfulMatches.length,
-        maxDistanceInMeters: parsedMaxDistance,
-        sourceInterestCount: currentUserInterestCount,
-        reason: meaningfulMatches.length > 0 ? 'ok' : 'no_meaningful_matches'
       }
-    });
+    ]);
+
+    const result = await rankCandidatesForUser(
+      req.user,
+      nearbyLocations.map((location) => ({
+        userId: location.userId,
+        distanceInMeters: location.distanceInMeters,
+        lastActive: location.timestamp
+      })),
+      { maxDistanceInMeters: parsedMaxDistance }
+    );
+
+    return res.status(200).json(result);
   } catch (error) {
     console.error('Get nearby matches error:', error);
     return res.status(500).json({ message: 'Failed to fetch nearby matches.' });
   }
+};
+
+// Shared by GPS discovery and event rooms: filters out friends/pending, then ranks by interests.
+export const rankCandidatesForUser = async (
+  user,
+  entries,
+  { maxDistanceInMeters = null, interestWeight, proximityWeight } = {}
+) => {
+  const currentUserId = user._id;
+
+  const [currentUserInterestDoc, pendingRequests] = await Promise.all([
+    Interest.findOne({ userId: currentUserId.toString() }),
+    ConnectionRequest.find({
+      status: 'pending',
+      $or: [
+        { sender: currentUserId },
+        { receiver: currentUserId }
+      ]
+    }).select('sender receiver')
+  ]);
+
+  const excludedIds = new Set([
+    currentUserId.toString(),
+    ...user.friends.map((friendId) => friendId.toString())
+  ]);
+
+  for (const request of pendingRequests) {
+    excludedIds.add(request.sender.toString());
+    excludedIds.add(request.receiver.toString());
+  }
+
+  const candidateEntries = entries.filter(
+    (entry) => !excludedIds.has(entry.userId.toString())
+  );
+
+  const currentUserInterests = currentUserInterestDoc?.getNormalizedInterests() || createEmptyInterests();
+  const currentUserInterestCount = countInterestSelections(currentUserInterests);
+
+  if (currentUserInterestCount === 0) {
+    return {
+      matches: [],
+      meta: {
+        totalCandidates: 0,
+        maxDistanceInMeters,
+        sourceInterestCount: 0,
+        reason: 'missing_user_interests'
+      }
+    };
+  }
+
+  if (candidateEntries.length === 0) {
+    return {
+      matches: [],
+      meta: {
+        totalCandidates: 0,
+        maxDistanceInMeters,
+        reason: 'nobody_nearby'
+      }
+    };
+  }
+
+  const candidateIds = candidateEntries.map((entry) => entry.userId.toString());
+
+  const [users, interestDocs] = await Promise.all([
+    User.find({ _id: { $in: candidateIds } }).select(publicUserFields),
+    Interest.find({ userId: { $in: candidateIds } })
+  ]);
+
+  const userMap = new Map(users.map((candidate) => [candidate._id.toString(), candidate]));
+  const interestMap = new Map(
+    interestDocs.map((doc) => [doc.userId.toString(), doc.getNormalizedInterests()])
+  );
+
+  // No email or coordinates here: strangers only need a name and a rough distance.
+  const candidates = candidateEntries
+    .map((entry) => {
+      const candidate = userMap.get(entry.userId.toString());
+      if (!candidate) {
+        return null;
+      }
+
+      return {
+        _id: candidate._id.toString(),
+        name: candidate.name,
+        username: candidate.username,
+        status: candidate.status,
+        profileImage: candidate.profileImage,
+        profilePictureIndex: candidate.profilePictureIndex,
+        interests: interestMap.get(candidate._id.toString()) || createEmptyInterests(),
+        distanceInMeters: entry.distanceInMeters,
+        lastActive: entry.lastActive
+      };
+    })
+    .filter(Boolean);
+
+  const rankedMatches = rankNearbyUsers({
+    sourceInterests: currentUserInterests,
+    candidates,
+    maxDistanceInMeters: maxDistanceInMeters || 100,
+    interestWeight,
+    proximityWeight
+  });
+
+  const meaningfulMatches = rankedMatches.filter(
+    (candidate) =>
+      candidate.match.score >= MIN_NEARBY_MATCH_SCORE &&
+      candidate.match.totalSharedCount >= MIN_SHARED_INTERESTS
+  );
+
+  return {
+    matches: meaningfulMatches,
+    meta: {
+      totalCandidates: meaningfulMatches.length,
+      rawCandidateCount: rankedMatches.length,
+      filteredOutCount: rankedMatches.length - meaningfulMatches.length,
+      maxDistanceInMeters,
+      sourceInterestCount: currentUserInterestCount,
+      reason: meaningfulMatches.length > 0 ? 'ok' : 'no_meaningful_matches'
+    }
+  };
 };
