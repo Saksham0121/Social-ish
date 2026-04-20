@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { EyeIcon, EyeOffIcon } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/authContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 
 const SignupForm = () => {
   const navigate = useNavigate();
+  const redirectTo = useLocation().state?.from || '/';
   const { signup, loginWithGoogle, currentUser } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -17,9 +18,9 @@ const SignupForm = () => {
 
   useEffect(() => {
     if (currentUser) {
-      navigate('/');
+      navigate(redirectTo, { replace: true });
     }
-  }, [currentUser, navigate]);
+  }, [currentUser, navigate, redirectTo]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -28,7 +29,7 @@ const SignupForm = () => {
 
     try {
       await signup({ fullName, username, email, password });
-      navigate('/');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message || 'An error occurred during signup.');
     } finally {
@@ -151,7 +152,7 @@ const SignupForm = () => {
                   try {
                     setLoading(true);
                     await loginWithGoogle(credential);
-                    navigate('/');
+                    navigate(redirectTo, { replace: true });
                   } catch (err) {
                     setError(err.message || 'Google signup failed.');
                   } finally {
@@ -163,7 +164,7 @@ const SignupForm = () => {
 
               <div className="mt-3 text-center">
                 <p className="text-gray-700">
-                  Already Have An Account ? <Link to="/login" className="text-black font-bold underline hover:text-gray-700 transition">Login</Link>
+                  Already Have An Account ? <Link to="/login" state={{ from: redirectTo }} className="text-black font-bold underline hover:text-gray-700 transition">Login</Link>
                 </p>
               </div>
             </div>

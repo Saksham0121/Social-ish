@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/authContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 
 const LoginPage = () => {
   const navigate = useNavigate();
+  const redirectTo = useLocation().state?.from || '/';
   const { login, loginWithGoogle, currentUser } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [usernameOrEmail, setUsernameOrEmail] = useState('');
@@ -14,9 +15,9 @@ const LoginPage = () => {
 
   useEffect(() => {
     if (currentUser) {
-      navigate('/');
+      navigate(redirectTo, { replace: true });
     }
-  }, [currentUser, navigate]);
+  }, [currentUser, navigate, redirectTo]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -25,7 +26,7 @@ const LoginPage = () => {
 
     try {
       await login({ usernameOrEmail, password });
-      navigate('/');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message || 'Failed to log in.');
     } finally {
@@ -38,7 +39,7 @@ const LoginPage = () => {
     setLoading(true);
     try {
       await loginWithGoogle(credential);
-      navigate('/');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message || 'Google sign-in failed.');
     } finally {
@@ -143,7 +144,7 @@ const LoginPage = () => {
                   </Link>
                 </p>
                 <p className="text-gray-700 mt-3">
-                  New here? <Link to="/signup" className="text-black font-bold underline hover:text-gray-700 transition">Create an account</Link>
+                  New here? <Link to="/signup" state={{ from: redirectTo }} className="text-black font-bold underline hover:text-gray-700 transition">Create an account</Link>
                 </p>
               </div>
             </div>
