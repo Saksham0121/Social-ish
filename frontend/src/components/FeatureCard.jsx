@@ -1,91 +1,37 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import React from 'react';
+import { Link } from 'react-router-dom';
+import calmZoneCard from '../Assets/Calzone_card.png';
+import icebreakersCard from '../Assets/Icebreakers_card.png';
+import interestsCard from '../Assets/Interests_card.png';
+import gamesCard from '../Assets/Games_card.png';
+import findPeopleCard from '../Assets/Findpeople_card.png';
+import musicCard from '../Assets/Music_card.png';
 
+// left/width are % of the canvas width, top is % of its height; z is the resting layer (low → high).
+// Each PNG has its heading drawn at the top, so cards are placed so nothing above covers that strip.
 const features = [
-  { 
-    image: "src/Assets/Interests_card.png", 
-    position: 'left-[1%] top-[37%]',
-    zIndex: 'z-30',
-    width: 'w-64',
-    height: 'h-68',
-    route: '/interests'
-  },
-  { 
-    image: "src/Assets/Games_card.png", 
-    position: 'left-[32%] top-[28%]',
-    zIndex: 'z-40',
-    width: 'w-76',
-    height: 'h-52',
-    route: '/games'
-  },
-  { 
-    image: "src/Assets/Music_card.png", 
-    position: 'right-[9%] top-[26%]',
-    zIndex: 'z-50',
-    width: 'w-80',
-    height: 'h-100',
-    route: '/mood'
-  },
-  { 
-    image: "src/Assets/Findpeople_card.png", 
-    position: 'left-[25%] top-[51%]',
-    zIndex: 'z-40',
-    width: 'w-68',
-    height: 'h-64',
-    route: '/findpeople'
-  },
-  { 
-    image: "src/Assets/Icebreakers_card.png", 
-    position: 'right-[19%] top-[4%]',
-    zIndex: 'z-60',
-    width: 'w-84',
-    height: 'h-60',
-    route: '/icebreakers'
-  },
-  { 
-    image: "src/Assets/Calzone_card.png", 
-    position: 'left-[9%] top-[8%]',
-    zIndex: 'z-10',
-    width: 'w-80',
-    height: 'h-68',
-    route: '/calmzone'
-  }
+  { label: 'Calm Zone', image: calmZoneCard, route: '/calmzone', left: 4, top: 4, width: 36, z: 1, tilt: -3 },
+  { label: 'Icebreakers', image: icebreakersCard, route: '/icebreakers', left: 37, top: 1, width: 37, z: 2, tilt: 2 },
+  { label: 'Interests', image: interestsCard, route: '/interests', left: 0, top: 41, width: 30, z: 3, tilt: 3 },
+  { label: 'Games', image: gamesCard, route: '/games', left: 29, top: 33, width: 27, z: 4, tilt: -2 },
+  { label: 'Find My People', image: findPeopleCard, route: '/findpeople', left: 25, top: 59, width: 36, z: 5, tilt: -1.5 },
+  { label: 'Music Moods', image: musicCard, route: '/mood', left: 62, top: 17, width: 33, z: 6, tilt: 2.5 }
 ];
 
-const FeatureCard = ({ image, title, position, zIndex, width, height, route }) => {
-  const navigate = useNavigate();
-
-  return (
-    <motion.div
-      className={`absolute flex flex-col items-center justify-start cursor-pointer ${zIndex} ${position} ${width} ${height}`}
-      whileHover={{ y: -20, scale: 1.05 }}
-      whileTap={{ scale: 0.95 }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      onClick={() => navigate(route)}
-    >
-      <h2 className="text-lg font-bold text-black mb-2 text-center">{title}</h2>
-      <img
-        src={image}
-        alt={title}
-        className="w-full h-full object-contain"
-        draggable="false"
-      />
-    </motion.div>
-  );
-};
-
-const FeaturesGrid = () => {
-  return (
-    <div className="relative w-full h-screen overflow-hidden">
-      {features.map((feature, index) => (
-        <FeatureCard
-          key={index}
-          {...feature}
-        />
-      ))}
-    </div>
-  );
-};
+const FeaturesGrid = () => (
+  <nav aria-label="Features" className="collage">
+    {features.map(({ label, image, route, left, top, width, z, tilt }) => (
+      <Link
+        key={route}
+        to={route}
+        aria-label={label}
+        className="collage-card"
+        style={{ '--l': `${left}%`, '--t': `${top}%`, '--w': `${width}%`, '--z': z, '--r': `${tilt}deg` }}
+      >
+        <img src={image} alt="" draggable="false" className="block w-full h-auto select-none" />
+      </Link>
+    ))}
+  </nav>
+);
 
 export default FeaturesGrid;
