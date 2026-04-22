@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
+import bgSocialish from '../Assets/bgSocialish.png';
 
 const createEmptyInterests = () => ({
   hobbies: [],
@@ -110,53 +111,54 @@ function InterestsPage() {
   const renderCheckbox = (category, option, label) => {
     const isChecked = interests[category].includes(option);
     return (
-      <div className="flex items-center space-x-2" key={`${category}-${option}`}>
+      <label
+        htmlFor={`${category}-${option}`}
+        key={`${category}-${option}`}
+        className={`flex min-h-[40px] items-center gap-2 rounded-lg px-2 py-1 ${isEditing ? 'cursor-pointer hover:bg-[#D6C4AD]/60' : ''}`}
+      >
         <input
           type="checkbox"
           id={`${category}-${option}`}
           checked={isChecked}
           onChange={() => handleCheckboxChange(category, option)}
           disabled={!isEditing}
-          className="w-5 h-5 accent-[#8B5A2B] cursor-pointer"
+          className="w-5 h-5 shrink-0 accent-[#8B5A2B] cursor-pointer"
         />
-        <label
-          htmlFor={`${category}-${option}`}
-          className={`text-xs ${!isEditing && isChecked ? 'font-bold' : ''} ${!isEditing && !isChecked ? 'text-gray-400' : ''}`}
-        >
+        <span className={`text-sm leading-snug ${!isEditing && isChecked ? 'font-bold' : ''} ${!isEditing && !isChecked ? 'text-gray-400' : ''}`}>
           {label}
-        </label>
-      </div>
+        </span>
+      </label>
     );
   };
 
   return (
-    <div className="h-screen flex justify-center items-center overflow-hidden"
-      style={{ backgroundImage: "url('src/Assets/bgSocialish.png')", backgroundSize: 'cover', backgroundPosition: 'center' }}>
+    <div className="min-h-screen flex justify-center items-center py-16 sm:py-10"
+      style={{ backgroundImage: `url(${bgSocialish})`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
 
       <button
         onClick={() => navigate('/')}
-        className="absolute top-7 left-8 z-50 flex items-center text-stone-800 hover:text-amber-800 transition-colors px-4 py-2 rounded-full hover:bg-amber-100">
+        className="absolute top-3 left-3 sm:top-7 sm:left-8 z-50 flex items-center text-stone-800 hover:text-amber-800 transition-colors px-4 py-2 rounded-full hover:bg-amber-100">
         <ChevronLeft size={32} className="mr-1" />
       </button>
 
-      <div className="w-[80%] h-[90%] bg-[#E2D6C3] rounded-lg p-4 shadow-md border border-[#B29A86] flex flex-col">
+      <div className="w-[92%] md:w-[80%] max-w-6xl bg-[#E2D6C3] rounded-lg p-4 sm:p-6 shadow-md border border-[#B29A86] flex flex-col">
         <h1 className="text-4xl font-slackey text-center text-[#5A3E2B] mb-6">Interests</h1>
         {error && <div className="mb-4 rounded bg-red-100 px-4 py-3 text-sm text-red-700">{error}</div>}
         {message && <div className="mb-4 rounded bg-emerald-100 px-4 py-3 text-sm text-emerald-700">{message}</div>}
-        <div className="grid grid-cols-2 gap-6 flex-grow">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-6 flex-grow">
           {loading ? (
-            <div className="col-span-2 flex items-center justify-center text-stone-700">Loading your interests...</div>
+            <div className="md:col-span-2 flex items-center justify-center text-stone-700">Loading your interests...</div>
           ) : interestSections.map(({ category, title, options }) => (
-            <div key={category} className="p-4">
+            <div key={category} className="p-2 sm:p-4">
               <h2 className="text-lg font-sans mb-4 text-[#5A3E2B]">{title}</h2>
-              <div className="grid grid-cols-3 gap-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
                 {options.map((option) => renderCheckbox(category, option, option.charAt(0).toUpperCase() + option.slice(1)))}
               </div>
             </div>
           ))}
         </div>
 
-        <div className="flex justify-end mt-3 space-x-2">
+        <div className="sticky bottom-3 flex justify-end mt-3 space-x-2">
           <button
             onClick={handleSave}
             disabled={!isEditing || saving || loading}
