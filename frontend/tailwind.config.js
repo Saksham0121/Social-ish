@@ -6,8 +6,14 @@ export default {
   ],
   theme: {
     extend: {
+      colors: {
+        paper: { DEFAULT: "#FBF6EC", card: "#FFFDF8", line: "#E6D8C3", deep: "#E2D6C3" },
+        ink: { DEFAULT: "#3A220E", soft: "#6B5444", faint: "#9C8774" },
+        gold: "#DAAA64",
+      },
       fontFamily: {
-        darumadrop: ["Darumadrop One", "sans-serif"], 
+        sans: ["Nunito", "ui-sans-serif", "system-ui", "sans-serif"],
+        darumadrop: ["Darumadrop One", "sans-serif"],
         slackey: ["Slackey", "sans-serif"],// Add the font here
       },
     },
