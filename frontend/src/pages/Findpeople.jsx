@@ -1,17 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, MapPin, RefreshCw, Share2, Users } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { MapPin, RefreshCw, Share2, UserPlus, Users } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { QRCodeSVG } from 'qrcode.react';
 import API_BASE_URL, { apiRequest } from '../lib/api';
 import { useAuth } from '../contexts/authContext';
+import PageShell from '../components/PageShell';
+import blueAvatar from '../Assets/blue.jpeg';
+import brownAvatar from '../Assets/brown.jpeg';
+import pinkAvatar from '../Assets/pink.jpeg';
+import greenAvatar from '../Assets/green.jpeg';
 
-const profileOptions = [
-  'src/Assets/blue.jpeg',
-  'src/Assets/brown.jpeg',
-  '/src/Assets/pink.jpeg',
-  'src/Assets/green.jpeg'
-];
+const profileOptions = [blueAvatar, brownAvatar, pinkAvatar, greenAvatar];
 
 const MAX_DISTANCE_IN_METERS = 150;
 const REFRESH_INTERVAL_MS = 30000;
@@ -330,270 +331,242 @@ export default function BluetoothFinderPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f4ead9] px-6 py-8">
-      <button onClick={() => navigate('/')} className="mb-6 flex items-center text-stone-800 hover:text-amber-800">
-        <ChevronLeft size={28} className="mr-1" />
-        Back
-      </button>
-
-      <div className="max-w-6xl mx-auto">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-stone-900">Find My People</h1>
-          <p className="text-stone-600 mt-2">
-            Join your gathering's event code, or scan nearby, and we'll suggest people who share your interests.
+    <PageShell
+      accent="people"
+      title="Find My People"
+      icon={Users}
+      subtitle="Join your gathering's code or scan nearby, and meet people who like what you like."
+      width="max-w-5xl"
+    >
+      <section className="paper-card flex flex-col items-center gap-6 p-6 sm:flex-row sm:p-8">
+        <Radar scanning={isScanning} matches={matches} />
+        <div className="flex-1 text-center sm:text-left">
+          <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-ink-faint">
+            {event ? `At ${event.name}` : 'Nearby'} · {isScanning ? 'live' : 'paused'}
           </p>
-          {currentUser?.name && (
-            <p className="text-sm text-stone-500 mt-2">
-              Searching as {currentUser.name}
+          <h2 className="mt-1 font-darumadrop text-3xl text-ink sm:text-4xl">
+            {isScanning ? (matches.length > 0 ? `${matches.length} ${matches.length === 1 ? 'person' : 'people'} to meet` : 'Looking around…') : 'Ready when you are'}
+          </h2>
+          <p className="mt-2 text-ink-soft" aria-live="polite">{statusMessage}</p>
+          {lastUpdated && (
+            <p className="mt-1 text-xs text-ink-faint">
+              Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </p>
           )}
-        </div>
-
-        <div className="rounded-3xl bg-white shadow-lg p-6 mb-8">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <p className="text-lg font-semibold text-stone-900">
-                {isScanning
-                  ? (event ? `Live matching at ${event.name}` : 'Live matching is active')
-                  : (event ? `Paused at ${event.name}` : 'Ready to scan nearby people')}
-              </p>
-              <p className="text-sm text-stone-600 mt-1">{statusMessage}</p>
-              {lastUpdated && (
-                <p className="text-xs text-stone-500 mt-2">
-                  Last updated at {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </p>
-              )}
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={handleToggleScan}
-                className={`rounded-full px-8 py-4 font-semibold text-white ${isScanning ? 'bg-red-500' : 'bg-black'}`}
-              >
-                {isScanning ? 'Stop Scanning' : 'Start Scanning'}
-              </button>
-
-              <button
-                onClick={() => fetchMatches()}
-                aria-label="Refresh matches"
-                disabled={isFetching}
-                className="rounded-full px-5 py-4 font-semibold bg-stone-200 text-stone-900 hover:bg-stone-300 disabled:opacity-60"
-              >
-                <RefreshCw size={18} className={isFetching ? 'animate-spin' : ''} />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-3xl bg-white shadow-lg p-6 mb-8">
-          {event ? (
-            <div className="flex flex-col md:flex-row md:items-center gap-6">
-              <div className="self-center rounded-2xl bg-white p-3 border border-stone-200">
-                <QRCodeSVG value={getInviteLink(event.code)} size={140} fgColor="#3A220E" />
-              </div>
-              <div className="flex-1 text-center md:text-left">
-                <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">You're at</p>
-                <p className="text-2xl font-bold text-stone-900">{event.name}</p>
-                <p className="mt-2 text-stone-600">Others can scan the QR or enter this code:</p>
-                <p className="mt-1 font-mono text-4xl font-bold tracking-[0.3em] text-amber-900">{event.code}</p>
-                {shareNote && <p className="mt-2 text-xs text-stone-500 break-all">{shareNote}</p>}
-              </div>
-              <div className="flex md:flex-col gap-3 justify-center">
-                <button
-                  onClick={shareInvite}
-                  className="flex items-center justify-center gap-2 rounded-full bg-black px-6 py-3 font-semibold text-white hover:bg-stone-900"
-                >
-                  <Share2 size={18} />
-                  Share invite
-                </button>
-                <button
-                  onClick={leaveEvent}
-                  className="rounded-full bg-stone-200 px-6 py-3 font-semibold text-stone-900 hover:bg-stone-300"
-                >
-                  Leave event
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <p className="text-lg font-semibold text-stone-900">At a gathering?</p>
-              <p className="text-sm text-stone-600 mt-1">
-                Join with the event code to match only with people in the same room. No location needed.
-              </p>
-              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (joinCode.trim()) joinEvent(joinCode);
-                  }}
-                  className="flex gap-3"
-                >
-                  <input
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    placeholder="Event code"
-                    aria-label="Event code"
-                    maxLength={6}
-                    autoCapitalize="characters"
-                    className="min-w-0 flex-1 rounded-xl border border-stone-300 px-4 py-3 font-mono tracking-widest uppercase"
-                  />
-                  <button
-                    type="submit"
-                    disabled={eventBusy || !joinCode.trim()}
-                    className="rounded-xl bg-black px-5 py-3 font-semibold text-white hover:bg-stone-900 disabled:opacity-60"
-                  >
-                    Join
-                  </button>
-                </form>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    startEvent();
-                  }}
-                  className="flex gap-3"
-                >
-                  <input
-                    value={eventName}
-                    onChange={(e) => setEventName(e.target.value)}
-                    placeholder="Name it (optional)"
-                    aria-label="Event name"
-                    maxLength={60}
-                    className="min-w-0 flex-1 rounded-xl border border-stone-300 px-4 py-3"
-                  />
-                  <button
-                    type="submit"
-                    disabled={eventBusy}
-                    className="rounded-xl bg-amber-800 px-5 py-3 font-semibold text-white hover:bg-amber-900 disabled:opacity-60"
-                  >
-                    Start event
-                  </button>
-                </form>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {error && <div className="mb-4 rounded bg-red-100 p-3 text-red-700">{error}</div>}
-        {meta?.reason === 'missing_user_interests' && (
-          <div className="mb-4 rounded bg-amber-100 p-4 text-amber-900">
-            <p className="font-semibold">Add your interests first</p>
-            <p className="text-sm mt-1">We need your interests to match you with nearby people you will genuinely connect with.</p>
-            <button
-              onClick={() => navigate('/interests')}
-              className="mt-3 rounded-lg bg-amber-900 px-4 py-2 text-white"
-            >
-              Go To Interests
+          <div className="mt-5 flex justify-center gap-3 sm:justify-start">
+            <button type="button" onClick={handleToggleScan} className={isScanning ? 'btn-soft' : 'btn-primary'}>
+              {isScanning ? 'Pause' : event ? 'Resume matching' : 'Start scanning'}
+            </button>
+            <button type="button" onClick={() => fetchMatches()} disabled={isFetching} aria-label="Refresh matches" className="btn-ghost !px-3">
+              <RefreshCw size={18} className={isFetching ? 'animate-spin' : ''} />
             </button>
           </div>
-        )}
-        {meta?.reason === 'no_meaningful_matches' && !error && (
-          <div className="mb-4 rounded bg-stone-100 p-4 text-stone-700">
-            <p className="font-semibold">No strong nearby matches yet</p>
-            <p className="text-sm mt-1">
-              We filtered out weak suggestions so you only see people with at least one real shared interest.
-            </p>
-          </div>
-        )}
+        </div>
+      </section>
 
-        {isFetching && matches.length === 0 && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow">
-            <p className="text-stone-700">Finding nearby people and calculating compatibility...</p>
-          </div>
-        )}
-
-        <div className="grid md:grid-cols-2 gap-5">
-          {matches.map((person) => (
-            <div key={person._id} className="rounded-2xl bg-white p-5 shadow">
-              <div className="flex items-center gap-4">
-                <img
-                  src={profileOptions[person.profilePictureIndex || 0]}
-                  alt={person.name}
-                  className="w-16 h-16 rounded-full object-cover"
-                />
-                <div className="flex-1">
-                  <h2 className="text-xl font-semibold">{person.name}</h2>
-                  <p className="text-sm text-gray-600">@{person.username}</p>
-                </div>
-                <div className="rounded-full bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">
-                  {person.match.score}% match
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
-                <span className="flex items-center gap-2">
-                  <MapPin size={16} />
-                  {person.match.distanceInMeters != null ? `${person.match.distanceInMeters}m away` : 'At this event'}
-                </span>
-                <span className="flex items-center gap-2">
-                  <Users size={16} />
-                  {person.match.compatibilityTier}
-                </span>
-              </div>
-
-              <div className="mt-3 flex gap-2 text-xs">
-                <span className="rounded-full bg-stone-100 px-3 py-1 text-stone-700">
-                  Interest score: {person.match.interestScore}%
-                </span>
-                {person.match.distanceInMeters != null && (
-                  <span className="rounded-full bg-stone-100 px-3 py-1 text-stone-700">
-                    Distance score: {person.match.proximityScore}%
-                  </span>
-                )}
-              </div>
-
-              <p className="mt-3 text-sm text-gray-700">
-                {person.status || 'Open to meeting new people nearby.'}
-              </p>
-
-              {person.match.reasons?.length > 0 && (
-                <div className="mt-4 rounded-xl bg-stone-50 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 mb-2">Why you match</p>
-                  <div className="space-y-1">
-                    {person.match.reasons.map((reason) => (
-                      <p key={reason} className="text-sm text-stone-700">{reason}</p>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {person.match.totalSharedCount > 0 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 mb-2">Shared interests</p>
-                  <div className="flex flex-wrap gap-2">
-                    {Object.values(person.match.sharedInterests)
-                      .flat()
-                      .slice(0, 6)
-                      .map((interest) => (
-                        <span key={`${person._id}-${interest}`} className="rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-900">
-                          {formatInterest(interest)}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              <button
-                onClick={() => sendRequest(person._id)}
-                className="mt-4 w-full rounded-xl bg-black px-4 py-3 text-white hover:bg-stone-900"
-              >
-                Send Friend Request
-              </button>
+      <section className="paper-card mt-6 p-6 sm:p-8">
+        {event ? (
+          <div className="flex flex-col items-center gap-6 md:flex-row">
+            <div className="rounded-2xl border border-paper-line bg-white p-3">
+              <QRCodeSVG value={getInviteLink(event.code)} size={132} fgColor="#3A220E" />
             </div>
+            <div className="flex-1 text-center md:text-left">
+              <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-ink-faint">You're at</p>
+              <p className="font-darumadrop text-3xl text-ink">{event.name}</p>
+              <p className="mt-1 text-ink-soft">Others can scan the QR or type this code:</p>
+              <p className="mt-1 font-mono text-4xl font-bold tracking-[0.3em] text-[var(--accent-ink)]">{event.code}</p>
+              {shareNote && <p className="mt-2 break-all text-xs text-ink-faint">{shareNote}</p>}
+            </div>
+            <div className="flex gap-3 md:flex-col">
+              <button type="button" onClick={shareInvite} className="btn-primary"><Share2 size={18} /> Share invite</button>
+              <button type="button" onClick={leaveEvent} className="btn-ghost">Leave event</button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <h2 className="font-darumadrop text-3xl text-ink">At a gathering?</h2>
+            <p className="mt-1 text-ink-soft">Join with the event code to match only with people in the same room. No location needed.</p>
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (joinCode.trim()) joinEvent(joinCode);
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  placeholder="EVENT CODE"
+                  aria-label="Event code"
+                  maxLength={6}
+                  autoCapitalize="characters"
+                  className="min-w-0 flex-1 rounded-full border border-paper-line bg-paper px-5 py-3 font-mono font-bold uppercase tracking-widest text-ink placeholder:text-ink-faint"
+                />
+                <button type="submit" disabled={eventBusy || !joinCode.trim()} className="btn-primary">Join</button>
+              </form>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  startEvent();
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  value={eventName}
+                  onChange={(e) => setEventName(e.target.value)}
+                  placeholder="Name it (optional)"
+                  aria-label="Event name"
+                  maxLength={60}
+                  className="min-w-0 flex-1 rounded-full border border-paper-line bg-paper px-5 py-3 font-bold text-ink placeholder:font-semibold placeholder:text-ink-faint"
+                />
+                <button type="submit" disabled={eventBusy} className="btn-soft">Start event</button>
+              </form>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <AnimatePresence>
+        {error && (
+          <motion.p initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-6 rounded-2xl bg-red-50 px-5 py-3 text-red-700" role="alert">
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
+
+      {meta?.reason === 'missing_user_interests' && (
+        <div className="mt-6 flex flex-col items-center justify-between gap-3 rounded-2xl bg-[var(--accent-soft)] px-5 py-4 sm:flex-row">
+          <p className="text-[var(--accent-ink)]"><strong>Add your interests first</strong> so we can match you with people you'll genuinely click with.</p>
+          <button type="button" onClick={() => navigate('/interests')} className="btn-primary shrink-0">Go to interests</button>
+        </div>
+      )}
+      {meta?.reason === 'no_meaningful_matches' && !error && (
+        <p className="mt-6 rounded-2xl bg-paper-card/70 px-5 py-4 text-ink-soft">
+          People are around, but nobody shares enough with you yet. We only show people with at least one real thing in common.
+        </p>
+      )}
+
+      {matches.length > 0 && (
+        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
+          <AnimatePresence>
+            {matches.map((person, index) => (
+              <MatchCard key={person._id} person={person} index={index} onConnect={() => sendRequest(person._id)} />
+            ))}
+          </AnimatePresence>
+        </div>
+      )}
+
+      {!isFetching && isScanning && matches.length === 0 && !error && meta?.reason !== 'missing_user_interests' && (
+        <p className="mt-8 text-center text-ink-soft">
+          {event ? 'No matches at this event yet. This updates by itself as people join.' : 'No matches nearby yet. This updates by itself as people start scanning.'}
+        </p>
+      )}
+    </PageShell>
+  );
+}
+
+// Matches sit closer to "you" the better the fit.
+function Radar({ scanning, matches }) {
+  const shown = matches.slice(0, 8);
+  return (
+    <div className="relative h-48 w-48 shrink-0 sm:h-56 sm:w-56" aria-hidden="true">
+      <div className="absolute inset-0 rounded-full bg-[var(--accent-soft)]" />
+      {[0.25, 0.5, 0.75].map((inset) => (
+        <div key={inset} className="absolute rounded-full border border-[var(--accent)] opacity-40" style={{ inset: `${inset * 50}%` }} />
+      ))}
+      {scanning && (
+        <>
+          <div className="radar-sweep absolute inset-0 rounded-full" />
+          <span className="absolute inset-0 animate-ping rounded-full border-2 border-[var(--accent)] opacity-30 [animation-duration:2.4s]" />
+        </>
+      )}
+      <span className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--accent-ink)] text-xs font-extrabold text-paper-card shadow-md">You</span>
+      {shown.map((person, index) => {
+        const angle = (index / shown.length) * Math.PI * 2 - Math.PI / 2;
+        const radius = 22 + (1 - Math.min(person.match.score, 100) / 100) * 22; // % of the radar
+        return (
+          <motion.span
+            key={person._id}
+            initial={{ scale: 0, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ delay: 0.1 + index * 0.08, type: 'spring', stiffness: 300, damping: 18 }}
+            className="absolute flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-paper-card bg-[var(--accent)] text-xs font-extrabold text-paper-card shadow"
+            style={{ left: `${50 + Math.cos(angle) * radius}%`, top: `${50 + Math.sin(angle) * radius}%` }}
+          >
+            {person.name.charAt(0).toUpperCase()}
+          </motion.span>
+        );
+      })}
+    </div>
+  );
+}
+
+function ScoreRing({ score }) {
+  const circumference = 2 * Math.PI * 18;
+  return (
+    <div className="relative h-14 w-14 shrink-0">
+      <svg viewBox="0 0 40 40" className="h-full w-full -rotate-90">
+        <circle cx="20" cy="20" r="18" fill="none" stroke="#E6D8C3" strokeWidth="3" />
+        <motion.circle
+          cx="20" cy="20" r="18" fill="none" stroke="var(--accent-ink)" strokeWidth="3" strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={{ strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: circumference * (1 - score / 100) }}
+          transition={{ duration: 1, ease: 'easeOut' }}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-sm font-extrabold text-ink">{score}%</span>
+    </div>
+  );
+}
+
+function MatchCard({ person, index, onConnect }) {
+  const shared = Object.values(person.match.sharedInterests).flat().slice(0, 6);
+  return (
+    <motion.article
+      layout
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={{ delay: index * 0.06, type: 'spring', stiffness: 240, damping: 26 }}
+      className="paper-card p-5 transition-shadow hover:shadow-xl"
+    >
+      <div className="flex items-center gap-4">
+        <img src={profileOptions[person.profilePictureIndex || 0] || profileOptions[0]} alt="" className="h-14 w-14 rounded-full object-cover ring-2 ring-[var(--accent-soft)]" />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-lg font-extrabold text-ink">{person.name}</h3>
+          <p className="flex items-center gap-1 text-sm text-ink-faint">
+            <MapPin size={14} />
+            {person.match.distanceInMeters != null ? `${person.match.distanceInMeters}m away` : 'At this event'}
+          </p>
+        </div>
+        <ScoreRing score={person.match.score} />
+      </div>
+
+      {person.status && <p className="mt-3 text-sm italic text-ink-soft">“{person.status}”</p>}
+
+      {person.match.reasons?.length > 0 && (
+        <ul className="mt-4 space-y-1 rounded-2xl bg-paper px-4 py-3 text-sm text-ink-soft">
+          {person.match.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
+
+      {shared.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {shared.map((interest) => (
+            <span key={interest} className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent-ink)]">
+              {formatInterest(interest)}
+            </span>
           ))}
         </div>
+      )}
 
-        {!isFetching && isScanning && matches.length === 0 && !error && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow">
-            <p className="text-stone-700">
-              {meta?.reason === 'missing_user_interests'
-                ? 'Add your interests before scanning so we can find meaningful nearby people.'
-                : event
-                  ? 'No matches at this event yet. This updates live as people join.'
-                  : 'No nearby matches yet. This updates live as people nearby start scanning.'}
-            </p>
-          </div>
-        )}
-      </div>
-    </div>
+      <button type="button" onClick={onConnect} className="btn-primary mt-5 w-full">
+        <UserPlus size={18} /> Say hi with a friend request
+      </button>
+    </motion.article>
   );
 }

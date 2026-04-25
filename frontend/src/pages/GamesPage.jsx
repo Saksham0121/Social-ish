@@ -1,191 +1,119 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, Volume2, VolumeX } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Bird, Gamepad2, Grid3x3, Play, Puzzle, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import PageShell from '../components/PageShell';
+import flappyCabinet from '../Assets/flappy_bird_cabinet.png';
+import puzzleCabinet from '../Assets/puzzleCabinet.png';
+import cabinet2048 from '../Assets/2048cabinet.png';
+import snakeCabinet from '../Assets/snake cabinet.png';
+import arcadeMusic from '../Assets/gamesaudio.mp3';
 
-const GameCabinet = ({ game, isHovered, isSelected, onHover, onSelect }) => {
-  return (
-    <div 
-      className="relative flex flex-col items-center cursor-pointer transition-all duration-300 p-4"
-      onMouseEnter={() => onHover(game.id)}
-      onMouseLeave={() => onHover(null)}
-      onClick={() => onSelect(game.id)}
-    >
-      {/* Cabinet Image Container */}
-      <div className="relative mb-4 transform transition-all duration-300 hover:scale-105">
-        <div className="relative w-36 h-44">
-          <img 
-            src={game.cabinetImage} 
-            alt={`${game.name} cabinet`} 
-            className="w-full h-full object-contain"
-          />
-        </div>
-      </div>
-      
-      {/* Selection highlight background */}
-      {(isHovered || isSelected) && (
-        <>
-          <div className="absolute inset-0 bg-neutral-400 -z-10 rounded-lg"></div>
-          {isSelected && (
-            <div className="absolute inset-0 bg-neutral-400 -z-10 rounded-lg animate-pulse opacity-50"></div>
-          )}
-        </>
-      )}
-    </div>
-  );
+const GAMES = [
+  { id: 'flappy-bird', name: 'Flappy Bird', icon: Bird, cabinet: flappyCabinet, route: '/games/flappy-bird', tags: ['Quick rounds', 'Reflex'], description: 'Tap to flap through the pipes. Simple, silly and oddly calming.' },
+  { id: 'puzzle', name: 'Jigsaw', icon: Puzzle, cabinet: puzzleCabinet, route: '/games/puzzle', tags: ['No timer', 'Relaxing'], description: 'Piece a picture together at your own pace. No rush at all.' },
+  { id: '2048', name: '2048', icon: Grid3x3, cabinet: cabinet2048, route: '/games/2048', tags: ['Focus', 'Any length'], description: 'Slide and merge tiles to reach 2048. Good for a busy mind.', bestKey: 'bestScore' },
+  { id: 'snake-game', name: 'Snake', icon: Zap, cabinet: snakeCabinet, route: '/games/snake-game', tags: ['Classic', 'Short'], description: "Guide the snake, grow longer, and don't bump into yourself." }
+];
+
+const readBest = (key) => {
+  if (!key) return null;
+  try {
+    const value = Number(localStorage.getItem(key));
+    return value > 0 ? value : null;
+  } catch {
+    return null;
+  }
 };
 
-const GamesPage = () => {
-  const [hoveredGame, setHoveredGame] = useState(null);
-  const [selectedGame, setSelectedGame] = useState('snake-game');
-  const [soundEnabled, setSoundEnabled] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(false);
+export default function GamesPage() {
   const navigate = useNavigate();
-  
-  // Audio ref for background music
-  const backgroundAudioRef = useRef(null);
-  
-  const games = [
-    { 
-      id: 'flappy-bird', 
-      name: 'Flappy Bird', 
-      cabinetImage: 'src/Assets/flappy_bird_cabinet.png',
-      description: 'Navigate a bird through pipes by tapping to flap. How far can you go?',
-      route: '/games/flappy-bird'
-    },
-    { 
-      id: 'puzzle', 
-      cabinetImage: 'src/Assets/puzzleCabinet.png',
-      description: 'Express your creativity by filling in pixels to create amazing art.',
-      route: '/games/puzzle'
-    },
-    { 
-      id: '2048', 
-      name: '2048', 
-      cabinetImage: 'src/Assets/2048cabinet.png',
-      description: 'Combine tiles to reach the elusive 2048 tile in this addictive puzzle game.',
-      route: '/games/2048'
-    },
-    { 
-      id: 'snake-game', 
-      cabinetImage: 'src/Assets/snake cabinet.png',
-      description: 'Control a hungry snake as it grows longer with each piece of food. Don\'t hit the walls or yourself!',
-      route: '/games/snake-game'
-    }
-  ];
+  const audioRef = useRef(null);
+  const [soundOn, setSoundOn] = useState(false);
 
-  // Background music control
   useEffect(() => {
-    if (soundEnabled) {
-      backgroundAudioRef.current.play().catch(err => {
-        console.error('Failed to play audio:', err);
-      });
-    } else if (backgroundAudioRef.current) {
-      backgroundAudioRef.current.pause();
-    }
-  }, [soundEnabled]);
-
-  // Sound effect simulation
-  useEffect(() => {
-    if (soundEnabled && hoveredGame) {
-      // Would play hover sound here
-    }
-  }, [hoveredGame, soundEnabled]);
-
-  const handleGameSelect = (gameId) => {
-    setSelectedGame(gameId);
-    setShowOverlay(true);
-    setTimeout(() => {
-      setShowOverlay(false);
-      const selectedGame = games.find(g => g.id === gameId);
-      if (selectedGame && selectedGame.route) {
-        navigate(selectedGame.route);
-      }
-    }, 300);
-  };
-
-  const toggleSound = () => {
-    setSoundEnabled(!soundEnabled);
-  };
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = 0.35;
+    if (soundOn) audio.play().catch(() => setSoundOn(false));
+    else audio.pause();
+  }, [soundOn]);
 
   return (
-    <div className="flex flex-col min-h-screen bg-amber-50 relative overflow-hidden">
-      {/* Background audio element */}
-      <audio 
-        ref={backgroundAudioRef}
-        src="src/Assets/gamesaudio.mp3" 
-        volume="0.5"
-        loop
-      />
-      
-      
-      
-      {/* Header with navigation */}
-      <header className="p-6 flex justify-between items-center z-10">
-        <Link to="/" className="text-neutral-800 hover:text-neutral-600 transition-colors">
-          <ChevronLeft size={32} />
-        </Link>
-        
-        <button 
-          className="text-neutral-800 hover:text-neutral-600 transition-colors p-2 rounded-full"
-          onClick={toggleSound}
-        >
-          {soundEnabled ? <Volume2 size={20} /> : <VolumeX size={20} />}
+    <PageShell
+      accent="games"
+      title="Arcade"
+      icon={Gamepad2}
+      subtitle="Tiny games for when you need something to do with your hands."
+      width="max-w-5xl"
+      actions={(
+        <button type="button" onClick={() => setSoundOn((on) => !on)} aria-pressed={soundOn} className="chip">
+          {soundOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          <span className="hidden sm:inline">{soundOn ? 'Music on' : 'Music off'}</span>
         </button>
-      </header>
-      
-      <div className="text-center mb-8 relative z-10">
-        <h1 className="text-6xl font-slackey animate-bounce-slow" style={{ 
-          WebkitTextStroke: '2px #1c1917',
-          color: '#EEE7DC',
-          textShadow: '4px 4px 0px rgb(44, 29, 19)'
-        }}>
-          ARCADE
-        </h1>
+      )}
+    >
+      <audio ref={audioRef} src={arcadeMusic} loop preload="none" />
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+        {GAMES.map((game, index) => (
+          <GameCard key={game.id} game={game} index={index} onPlay={() => navigate(game.route)} />
+        ))}
       </div>
-      
-      
-      {/* Game selection grid */}
-      <div className="flex-1 flex justify-center items-center z-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8 px-4 max-w-3xl">
-          {games.map((game) => (
-            <GameCabinet 
-              key={game.id}
-              game={game}
-              isHovered={hoveredGame === game.id}
-              isSelected={selectedGame === game.id}
-              onHover={setHoveredGame}
-              onSelect={handleGameSelect}
-            />
+    </PageShell>
+  );
+}
+
+function GameCard({ game, index, onPlay }) {
+  const Icon = game.icon;
+  const best = readBest(game.bestKey);
+
+  return (
+    <motion.button
+      type="button"
+      onClick={onPlay}
+      aria-label={`Play ${game.name}`}
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.07, type: 'spring', stiffness: 220, damping: 24 }}
+      whileHover="hover"
+      whileTap={{ scale: 0.98 }}
+      className="group paper-card relative flex items-center gap-5 overflow-hidden p-5 text-left transition-shadow hover:shadow-xl sm:p-6"
+    >
+      <motion.div
+        className="relative flex h-32 w-28 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-soft)]"
+        variants={{ hover: { rotate: -3 } }}
+      >
+        <span className="absolute inset-3 rounded-full bg-[var(--accent)] opacity-30 blur-xl transition-opacity duration-300 group-hover:opacity-60" />
+        <motion.img
+          src={game.cabinet}
+          alt=""
+          draggable="false"
+          className="relative h-28 w-auto object-contain [image-rendering:pixelated]"
+          variants={{ hover: { y: -6, transition: { repeat: Infinity, repeatType: 'reverse', duration: 0.6, ease: 'easeInOut' } } }}
+        />
+      </motion.div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <Icon size={18} className="text-[var(--accent-ink)]" aria-hidden="true" />
+          <h2 className="font-darumadrop text-3xl text-ink">{game.name}</h2>
+        </div>
+        <p className="mt-1 text-sm text-ink-soft">{game.description}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {game.tags.map((tag) => (
+            <span key={tag} className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent-ink)]">{tag}</span>
           ))}
+          {best && (
+            <span className="flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-xs font-extrabold text-ink-soft">
+              <Trophy size={12} /> Best {best}
+            </span>
+          )}
         </div>
       </div>
-      
-      {/* Game description panel */}
-      <div className="p-4 mt-4 text-center max-w-lg mx-auto text-neutral-700">
-        {selectedGame && (
-          <p className="font-mono text-sm -translate-y-4">
-            {games.find(g => g.id === selectedGame)?.description || ''}
-          </p>
-        )}
-      </div>
-      
-      {/* Selection overlay flash effect */}
-      {showOverlay && (
-        <div className="absolute inset-0 bg-amber-100 opacity-20 z-50 pointer-events-none animate-fadeOut"></div>
-      )}
-      
-      {/* Add custom animation CSS */}
-      <style>{`
-        @keyframes fadeOut {
-          from { opacity: 0.2; }
-          to { opacity: 0; }
-        }
-        .animate-fadeOut {
-          animation: fadeOut 300ms ease-out forwards;
-        }
-      `}</style>
-    </div>
-  );
-};
 
-export default GamesPage;
+      <span className="absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-ink)] text-paper-card opacity-0 shadow-md transition-all duration-300 group-hover:opacity-100 group-focus-visible:opacity-100 sm:translate-x-2 sm:group-hover:translate-x-0">
+        <Play size={18} className="ml-0.5" />
+      </span>
+    </motion.button>
+  );
+}
