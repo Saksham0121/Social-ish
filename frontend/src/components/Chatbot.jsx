@@ -250,12 +250,13 @@ function ChatBotPage() {
             // When opening the chat, ensure we scroll to bottom after it renders
             setTimeout(scrollToBottom, 300);
           }}
-          className="fixed bottom-4 left-4 w-14 h-14 rounded-full bg-amber-800 text-white flex items-center justify-center shadow-lg hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-400 transition-all"
-          aria-label="Show chat"
+          className="fixed bottom-4 left-4 z-40 h-14 min-w-14 px-4 rounded-full bg-amber-800 text-white flex items-center justify-center gap-2 font-extrabold shadow-lg hover:bg-amber-700 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400 transition-all"
+          aria-label="Ask Socialish"
         >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <svg className="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
           </svg>
+          <span className="hidden sm:inline pr-1">Ask Socialish</span>
         </button>
       )}
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CircleUserRound, Menu, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/authContext';
 
 const links = [
@@ -30,14 +30,16 @@ const Navbar = () => {
                 Social-ish
             </Link>
 
-            <div className="hidden lg:flex items-center space-x-10 xl:space-x-14">
+            <div className="hidden lg:flex items-center gap-1 rounded-full border border-[#E6D8C3] bg-[#FFFDF8]/70 p-1 backdrop-blur-sm">
                 {links.map(({ to, label }) => (
-                    <div key={to} className="group relative">
-                        <Link to={to} className="hover:text-amber-900 text-2xl font-darumadrop transition-colors whitespace-nowrap">
-                            {label}
-                            <div className="absolute left-0 bottom-[-5px] h-[2px] w-0 group-hover:w-full bg-amber-900 transition-all duration-300"></div>
-                        </Link>
-                    </div>
+                    <NavLink
+                        key={to}
+                        to={to}
+                        end
+                        className={({ isActive }) => `rounded-full px-4 py-1.5 text-xl font-darumadrop whitespace-nowrap transition-colors duration-200 ${isActive ? 'bg-[#3A220E] text-[#FFFDF8]' : 'text-[#3A220E] hover:bg-[#F3E3C4]'}`}
+                    >
+                        {label}
+                    </NavLink>
                 ))}
             </div>
 

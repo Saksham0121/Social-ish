@@ -84,7 +84,8 @@
   display: block;
   width: 72%;
   z-index: var(--z);
-  transform: rotate(var(--r));
+  /* --mx/--my (−1..1) come from the pointer; deeper cards drift further */
+  transform: translate(calc(var(--mx, 0) * var(--z) * 3px), calc(var(--my, 0) * var(--z) * 3px)) rotate(var(--r));
   border-radius: 0.75rem;
   -webkit-tap-highlight-color: transparent;
   /* z-index waits for the card to settle before it drops back behind its neighbours */
@@ -285,3 +286,61 @@
 }
 @keyframes radar-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; opacity: 0.4; } }
+
+/* Cards picked by the social battery glow softly and wear a little sticker. */
+.collage-card[data-glow] img {
+  filter: drop-shadow(0 0 14px rgba(218, 170, 100, 0.85));
+  animation: card-glow 3.2s ease-in-out infinite;
+}
+@keyframes card-glow {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(218, 170, 100, 0.55)); }
+  50% { filter: drop-shadow(0 0 18px rgba(218, 170, 100, 0.95)); }
+}
+
+.card-badge {
+  position: absolute;
+  top: -0.6rem;
+  left: -0.4rem; /* left side: higher cards in the collage sit to the right */
+  padding: 0.15rem 0.6rem;
+  border-radius: 9999px;
+  background: #3a220e;
+  color: #fffdf8;
+  font-family: 'Darumadrop One', sans-serif;
+  font-size: 1rem;
+  transform: rotate(-8deg);
+  box-shadow: 0 6px 12px -6px rgba(58, 34, 14, 0.6);
+}
+
+/* Little paper tag with live info, revealed on hover/focus (hidden on the phone deck, where cards overlap). */
+.card-note {
+  position: absolute;
+  left: 50%;
+  bottom: -0.9rem;
+  display: none;
+  padding: 0.3rem 0.8rem;
+  border-radius: 9999px;
+  border: 1px solid #e6d8c3;
+  background: #fffdf8;
+  color: #3a220e;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px -10px rgba(58, 34, 14, 0.5);
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition: opacity 200ms ease, transform 200ms ease;
+  pointer-events: none;
+}
+@media (min-width: 640px) { .card-note { display: block; } }
+.collage-card:hover .card-note,
+.collage-card:focus-visible .card-note { opacity: 1; transform: translate(-50%, 0); }
+
+/* Slow hand-drawn clouds on the home page */
+.home-clouds { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.home-clouds img { position: absolute; left: 0; opacity: 0.5; animation: cloud-drift linear infinite; }
+@keyframes cloud-drift { from { transform: translateX(-25vw); } to { transform: translateX(115vw); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .collage-card[data-glow] img { animation: none; }
+  .home-clouds img { animation: none; }
+}

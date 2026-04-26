@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import calmZoneCard from '../Assets/Calzone_card.png';
 import icebreakersCard from '../Assets/Icebreakers_card.png';
@@ -18,20 +18,53 @@ const features = [
   { label: 'Music Moods', image: musicCard, route: '/mood', left: 62, top: 17, width: 33, z: 6, tilt: 2.5 }
 ];
 
-const FeaturesGrid = () => (
-  <nav aria-label="Features" className="collage">
-    {features.map(({ label, image, route, left, top, width, z, tilt }) => (
-      <Link
-        key={route}
-        to={route}
-        aria-label={label}
-        className="collage-card"
-        style={{ '--l': `${left}%`, '--t': `${top}%`, '--w': `${width}%`, '--z': z, '--r': `${tilt}deg` }}
-      >
-        <img src={image} alt="" draggable="false" className="block w-full h-auto select-none" />
-      </Link>
-    ))}
-  </nav>
-);
+const canParallax = () =>
+  window.matchMedia?.('(hover: hover) and (pointer: fine)').matches &&
+  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+const FeaturesGrid = ({ highlight = [], notes = {} }) => {
+  const ref = useRef(null);
+  const frame = useRef(0);
+
+  // Cards drift a few pixels with the mouse; deeper (higher z) cards move more, which reads as depth.
+  const onPointerMove = (e) => {
+    if (!ref.current || !canParallax()) return;
+    const { clientX, clientY } = e;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const box = ref.current.getBoundingClientRect();
+      ref.current.style.setProperty('--mx', (((clientX - box.left) / box.width) * 2 - 1).toFixed(3));
+      ref.current.style.setProperty('--my', (((clientY - box.top) / box.height) * 2 - 1).toFixed(3));
+    });
+  };
+
+  const onPointerLeave = () => {
+    cancelAnimationFrame(frame.current);
+    ref.current?.style.setProperty('--mx', 0);
+    ref.current?.style.setProperty('--my', 0);
+  };
+
+  return (
+    <nav ref={ref} aria-label="Features" className="collage" onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}>
+      {features.map(({ label, image, route, left, top, width, z, tilt }) => {
+        const glowing = highlight.includes(route);
+        return (
+          <Link
+            key={route}
+            to={route}
+            aria-label={notes[route] ? `${label}: ${notes[route]}` : label}
+            className="collage-card"
+            data-glow={glowing || undefined}
+            style={{ '--l': `${left}%`, '--t': `${top}%`, '--w': `${width}%`, '--z': z, '--r': `${tilt}deg` }}
+          >
+            <img src={image} alt="" draggable="false" className="block w-full h-auto select-none" />
+            {glowing && <span className="card-badge" aria-hidden="true">for you</span>}
+            {notes[route] && <span className="card-note" aria-hidden="true">{notes[route]}</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+};
 
 export default FeaturesGrid;
