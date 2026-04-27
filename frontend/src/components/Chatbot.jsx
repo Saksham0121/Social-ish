@@ -51,6 +51,19 @@ function ChatBotPage() {
 
     const generalChatBotPrompt = "You are ChatBuddy, a gentle and understanding AI companion designed specifically for introverts. Your tone is always calm, patient, and never overwhelming. You give thoughtful responses without pressuring the user to continue the conversation. You're supportive and empathetic, creating a safe space for quiet reflection and comfortable interaction.";
 
+    // No key (e.g. the public demo): answer gently instead of failing, and never ship a key to the browser.
+    if (!GEMINI_API_KEY) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      setChatHistory(prev => [
+        ...prev,
+        newUserMessage,
+        { role: 'model', content: "I'm resting in this demo, so I can't reply for real. In the full app I'm a calm Gemini-powered buddy you can talk to whenever you like." }
+      ]);
+      setQuestion('');
+      setLoading(false);
+      return;
+    }
+
     try {
       const contents = [
         { role: "user", parts: [{ text: generalChatBotPrompt }] },

@@ -2,17 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MapPin, RefreshCw, Share2, UserPlus, Users } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { io } from 'socket.io-client';
 import { QRCodeSVG } from 'qrcode.react';
-import API_BASE_URL, { apiRequest } from '../lib/api';
+import { DEMO, apiRequest, connectSocket } from '../lib/api';
 import { useAuth } from '../contexts/authContext';
 import PageShell from '../components/PageShell';
-import blueAvatar from '../Assets/blue.jpeg';
-import brownAvatar from '../Assets/brown.jpeg';
-import pinkAvatar from '../Assets/pink.jpeg';
-import greenAvatar from '../Assets/green.jpeg';
-
-const profileOptions = [blueAvatar, brownAvatar, pinkAvatar, greenAvatar];
+import { AVATARS as profileOptions } from '../data/avatars';
 
 const MAX_DISTANCE_IN_METERS = 150;
 const REFRESH_INTERVAL_MS = 30000;
@@ -188,7 +182,7 @@ export default function BluetoothFinderPage() {
   const [socket, setSocket] = useState(null);
   useEffect(() => {
     if (!currentUser?._id) return undefined;
-    const newSocket = io(API_BASE_URL);
+    const newSocket = connectSocket();
     newSocket.on('connect', () => newSocket.emit('registerUser', { userId: currentUser._id }));
     const refetch = () => {
       if (scanningRef.current) fetchRef.current?.({ silent: true });
@@ -212,7 +206,9 @@ export default function BluetoothFinderPage() {
   }, [socket, event?.code]);
 
   const fetchNearbyMatches = async ({ silent = false } = {}) => {
-    if (!navigator.geolocation) {
+    // The demo has no real neighbours, so skip the location prompt.
+    const geolocation = DEMO ? { getCurrentPosition: (ok) => ok({ coords: { latitude: 0, longitude: 0 } }) } : navigator.geolocation;
+    if (!geolocation) {
       setError('Geolocation is not supported in this browser.');
       setIsScanning(false);
       return;
@@ -225,7 +221,7 @@ export default function BluetoothFinderPage() {
     setError('');
     setStatusMessage('Getting your location and searching for nearby matches...');
 
-    navigator.geolocation.getCurrentPosition(
+    geolocation.getCurrentPosition(
       async (position) => {
         try {
           const latitude = position.coords.latitude;

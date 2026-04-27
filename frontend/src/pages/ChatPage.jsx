@@ -1,15 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { io } from 'socket.io-client';
 import { Search, Send } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, connectSocket } from '../lib/api';
 import { useAuth } from '../contexts/authContext';
+import { AVATARS as profileOptions } from '../data/avatars';
 
-const profileOptions = [
-  'src/Assets/blue.jpeg',
-  'src/Assets/brown.jpeg',
-  '/src/Assets/pink.jpeg',
-  'src/Assets/green.jpeg'
-];
 
 function ChatComponent() {
   const { currentUser } = useAuth();
@@ -25,7 +19,7 @@ function ChatComponent() {
   const typingTimeoutRef = useRef(null);
 
   useEffect(() => {
-    const newSocket = io('http://localhost:3001');
+    const newSocket = connectSocket();
     setSocket(newSocket);
     return () => newSocket.disconnect();
   }, []);

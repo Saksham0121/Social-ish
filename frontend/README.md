@@ -16,3 +16,12 @@
 
 ![Screenshot 2025-05-30 223142](https://github.com/user-attachments/assets/806acf09-a2ed-490f-8f52-4c5c7e182c72)
 ![Screenshot 2025-05-30 223452](https://github.com/user-attachments/assets/54be15b8-3d44-439a-8175-3f6886d26c9b)
+
+## Demo deploy (no backend)
+
+`npm run build` makes a demo build (`.env.production` sets `VITE_DEMO=true`): visitors are signed in as a guest and
+everything runs on sample people in the browser, using the real matching code from `../backend`.
+
+On Vercel: import the repo, set **Root Directory** to `frontend`, keep the Vite defaults, deploy. `vercel.json` handles page refreshes.
+
+To build against a real backend instead, set `VITE_DEMO=false` and `VITE_API_BASE_URL=<your api url>`.

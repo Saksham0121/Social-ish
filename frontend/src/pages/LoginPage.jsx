@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/authContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import loginleftwalaImg from '../Assets/loginleftwala.png';
+import bgSocialishImg from '../Assets/bgSocialish.png';
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -51,7 +53,7 @@ const LoginPage = () => {
     <div className="h-screen flex flex-col bg-[#E2D6C3] relative overflow-hidden">
       <div
         className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('src/Assets/bgSocialish.png')" }}
+        style={{ backgroundImage: `url(${bgSocialishImg})` }}
       />
 
       <div className="flex flex-1 z-10 justify-center items-center p-4 sm:p-6 md:p-8 lg:p-12 m-2 sm:m-4">
@@ -59,7 +61,7 @@ const LoginPage = () => {
           <div className="hidden sm:block w-full md:w-1/2 relative">
             <div
               className="w-full h-full bg-cover bg-center"
-              style={{ backgroundImage: "url('src/Assets/loginleftwala.png')" }}
+              style={{ backgroundImage: `url(${loginleftwalaImg})` }}
             />
           </div>
 

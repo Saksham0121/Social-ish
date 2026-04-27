@@ -2,13 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/authContext';
+import { AVATARS as profileOptions } from '../data/avatars';
+import bgSocialishImg from '../Assets/bgSocialish.png';
 
-const profileOptions = [
-  'src/Assets/blue.jpeg',
-  'src/Assets/brown.jpeg',
-  '/src/Assets/pink.jpeg',
-  'src/Assets/green.jpeg'
-];
 
 const ProfilePage = () => {
   const { currentUser, updateUser, logout } = useAuth();
@@ -54,7 +50,7 @@ const ProfilePage = () => {
     <div className="min-h-screen bg-gray-50 overflow-x-hidden">
       <div
         className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-30"
-        style={{ backgroundImage: "url('src/Assets/bgSocialish.png')" }}
+        style={{ backgroundImage: `url(${bgSocialishImg})` }}
       />
 
       <div className="absolute top-4 left-4 z-50">

@@ -3,6 +3,8 @@ import { EyeIcon, EyeOffIcon } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/authContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import loginleftwalaImg from '../Assets/loginleftwala.png';
+import bgSocialishImg from '../Assets/bgSocialish.png';
 
 const SignupForm = () => {
   const navigate = useNavigate();
@@ -42,7 +44,7 @@ const SignupForm = () => {
       <div
         className="absolute inset-0 z-0 overflow-hidden"
         style={{
-          backgroundImage: "url('src/Assets/bgSocialish.png')",
+          backgroundImage: `url(${bgSocialishImg})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
         }}
@@ -54,7 +56,7 @@ const SignupForm = () => {
             <div
               className="w-full h-full"
               style={{
-                backgroundImage: "url('src/Assets/loginleftwala.png')",
+                backgroundImage: `url(${loginleftwalaImg})`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center'
               }}

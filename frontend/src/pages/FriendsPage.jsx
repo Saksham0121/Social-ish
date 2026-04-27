@@ -2,13 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { MessageCircle, Search, UserPlus, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
+import { AVATARS as profileOptions } from '../data/avatars';
 
-const profileOptions = [
-  'src/Assets/blue.jpeg',
-  'src/Assets/brown.jpeg',
-  '/src/Assets/pink.jpeg',
-  'src/Assets/green.jpeg'
-];
 
 const FriendsPage = () => {
   const navigate = useNavigate();
