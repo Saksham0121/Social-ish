@@ -10,10 +10,10 @@ import snakeCabinet from '../Assets/snake cabinet.png';
 import arcadeMusic from '../Assets/gamesaudio.mp3';
 
 const GAMES = [
-  { id: 'flappy-bird', name: 'Flappy Bird', icon: Bird, cabinet: flappyCabinet, route: '/games/flappy-bird', tags: ['Quick rounds', 'Reflex'], description: 'Tap to flap through the pipes. Simple, silly and oddly calming.' },
+  { id: 'flappy-bird', name: 'Paper Flight', icon: Bird, cabinet: flappyCabinet, route: '/games/flappy-bird', tags: ['Quick rounds', 'Reflex'], description: 'Tap to flutter a paper bird between the pillars. Simple, silly and oddly calming.', bestKey: 'flappyBest' },
   { id: 'puzzle', name: 'Jigsaw', icon: Puzzle, cabinet: puzzleCabinet, route: '/games/puzzle', tags: ['No timer', 'Relaxing'], description: 'Piece a picture together at your own pace. No rush at all.' },
   { id: '2048', name: '2048', icon: Grid3x3, cabinet: cabinet2048, route: '/games/2048', tags: ['Focus', 'Any length'], description: 'Slide and merge tiles to reach 2048. Good for a busy mind.', bestKey: 'bestScore' },
-  { id: 'snake-game', name: 'Snake', icon: Zap, cabinet: snakeCabinet, route: '/games/snake-game', tags: ['Classic', 'Short'], description: "Guide the snake, grow longer, and don't bump into yourself." }
+  { id: 'snake-game', name: 'Snake', icon: Zap, cabinet: snakeCabinet, route: '/games/snake-game', tags: ['Classic', 'Short'], description: "Guide the snake, grow longer, and don't bump into yourself.", bestKey: 'snakeBest' }
 ];
 
 const readBest = (key) => {

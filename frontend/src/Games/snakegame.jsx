@@ -1,408 +1,263 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Play, RotateCcw, Zap } from 'lucide-react';
+import { GameShell, Hint, Overlay, Stat } from './GameUI';
+import { fitCanvas, useBest } from './gameUtils';
 
-const SnakeGame = () => {
-  // Game board dimensions
-  const boardSize = 20;
-  const cellSize = 20;
-  
-  // Game states
-  const [snake, setSnake] = useState([{ x: 10, y: 10 }]);
-  const [food, setFood] = useState({ x: 5, y: 5 });
-  const [direction, setDirection] = useState('RIGHT');
-  const [gameOver, setGameOver] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
+const GRID = 18;
+const START_STEP_MS = 150;
+const MIN_STEP_MS = 75;
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+
+const startSnake = () => [{ x: 6, y: 9 }, { x: 5, y: 9 }, { x: 4, y: 9 }];
+
+const freshGame = () => {
+  const snake = startSnake();
+  return { snake, prev: snake, dir: 'right', queue: [], food: placeFood(snake), step: START_STEP_MS, acc: 0, score: 0, dead: false };
+};
+
+function placeFood(snake) {
+  const free = [];
+  for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) {
+    if (!snake.some((s) => s.x === x && s.y === y)) free.push({ x, y });
+  }
+  return free[Math.floor(Math.random() * free.length)];
+}
+
+export default function SnakeGame() {
+  const canvasRef = useRef(null);
+  const game = useRef(null);
+  if (!game.current) game.current = freshGame();
+  const [phase, setPhase] = useState('ready'); // ready | playing | paused | over
   const [score, setScore] = useState(0);
-  const [speed, setSpeed] = useState(150); // milliseconds between moves
-  
-  // Prevent direction changes in same tick
-  const directionRef = useRef(direction);
-  
-  // Game loop reference
-  const gameLoopRef = useRef(null);
+  const [best, submitBest] = useBest('snakeBest');
+  const [newBest, setNewBest] = useState(false);
 
-  // Generate new food position
-  const generateFood = useCallback(() => {
-    // Generate random position that's not on the snake
-    const newFood = {
-      x: Math.floor(Math.random() * boardSize),
-      y: Math.floor(Math.random() * boardSize)
-    };
-    
-    // Check if food is on snake
-    const isOnSnake = snake.some(segment => 
-      segment.x === newFood.x && segment.y === newFood.y
-    );
-    
-    if (isOnSnake) {
-      return generateFood(); // Try again
-    }
-    
-    return newFood;
-  }, [snake, boardSize]);
-
-  // Handle keyboard inputs
-  const handleKeyDown = useCallback((e) => {
-    // Prevent reverse direction
-    switch (e.key) {
-      case 'ArrowUp':
-        if (directionRef.current !== 'DOWN') {
-          directionRef.current = 'UP';
-          setDirection('UP');
-        }
-        break;
-      case 'ArrowDown':
-        if (directionRef.current !== 'UP') {
-          directionRef.current = 'DOWN';
-          setDirection('DOWN');
-        }
-        break;
-      case 'ArrowLeft':
-        if (directionRef.current !== 'RIGHT') {
-          directionRef.current = 'LEFT';
-          setDirection('LEFT');
-        }
-        break;
-      case 'ArrowRight':
-        if (directionRef.current !== 'LEFT') {
-          directionRef.current = 'RIGHT';
-          setDirection('RIGHT');
-        }
-        break;
-      case ' ':
-        // Space bar to pause/resume
-        setIsPaused(prev => !prev);
-        break;
-      case 'r':
-        // R key to restart
-        if (gameOver) {
-          resetGame();
-        }
-        break;
-      default:
-        break;
-    }
-  }, [gameOver]);
-
-  // Reset game to initial state
-  const resetGame = () => {
-    setSnake([{ x: 10, y: 10 }]);
-    setFood({ x: 5, y: 5 }); // Use fixed food position when resetting
-    setDirection('RIGHT');
-    directionRef.current = 'RIGHT';
-    setGameOver(false);
+  const reset = () => {
+    game.current = freshGame();
     setScore(0);
-    setSpeed(150);
-    setIsPaused(false);
+    setNewBest(false);
   };
 
-  // Check for collision with walls or self
-  const checkCollision = (head) => {
-    // Wall collision
-    if (
-      head.x < 0 || 
-      head.x >= boardSize || 
-      head.y < 0 || 
-      head.y >= boardSize
-    ) {
-      return true;
-    }
-    
-    // Self collision (check all but the last segment, which is the tail that will move)
-    for (let i = 0; i < snake.length - 1; i++) {
-      if (snake[i].x === head.x && snake[i].y === head.y) {
-        return true;
-      }
-    }
-    
-    return false;
+  const start = () => {
+    if (phase === 'over') reset();
+    setPhase('playing');
   };
 
-  // Move the snake
-  const moveSnake = useCallback(() => {
-    if (gameOver || isPaused) return;
-    
-    setSnake(prevSnake => {
-      // Create new head based on direction
-      const head = { ...prevSnake[0] };
-      
-      switch (directionRef.current) {
-        case 'UP':
-          head.y -= 1;
-          break;
-        case 'DOWN':
-          head.y += 1;
-          break;
-        case 'LEFT':
-          head.x -= 1;
-          break;
-        case 'RIGHT':
-          head.x += 1;
-          break;
-        default:
-          break;
-      }
-      
-      // Check for collision
-      if (checkCollision(head)) {
-        setGameOver(true);
-        return prevSnake;
-      }
-      
-      const newSnake = [head, ...prevSnake];
-      
-      // Check if snake ate food
-      if (head.x === food.x && head.y === food.y) {
-        setFood(generateFood());
-        setScore(prevScore => prevScore + 10);
-        
-        // Increase speed every 50 points
-        if (score > 0 && score % 50 === 0) {
-          setSpeed(prevSpeed => Math.max(prevSpeed - 10, 50));
-        }
-      } else {
-        // Remove tail if no food eaten
-        newSnake.pop();
-      }
-      
-      return newSnake;
-    });
-  }, [food, gameOver, isPaused, generateFood, score, checkCollision]);
-
-  // Set up keyboard event listeners
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [handleKeyDown]);
-
-  // Initialize the game
-  useEffect(() => {
-    // Initial setup - fixed food position
-    setFood({ x: 5, y: 5 });
+  const turn = useCallback((dir) => {
+    const g = game.current;
+    const last = g.queue[g.queue.length - 1] || g.dir;
+    const [dx, dy] = DIRS[dir];
+    const [lx, ly] = DIRS[last];
+    if (dx === -lx && dy === -ly) return; // no reversing into yourself
+    if (dir !== last && g.queue.length < 2) g.queue.push(dir); // two queued turns lets quick U-turns work
   }, []);
 
-  // Game loop
-  useEffect(() => {
-    directionRef.current = direction;
-    
-    if (!gameOver && !isPaused) {
-      gameLoopRef.current = setInterval(moveSnake, speed);
+  // Game step: one cell per tick. Drawing happens every frame and glides between ticks.
+  const tick = useCallback(() => {
+    const g = game.current;
+    if (g.dead) return;
+    if (g.queue.length) g.dir = g.queue.shift();
+    const [dx, dy] = DIRS[g.dir];
+    const head = { x: g.snake[0].x + dx, y: g.snake[0].y + dy };
+    const eating = head.x === g.food.x && head.y === g.food.y;
+    const body = eating ? g.snake : g.snake.slice(0, -1);
+    const hit = head.x < 0 || head.y < 0 || head.x >= GRID || head.y >= GRID || body.some((s) => s.x === head.x && s.y === head.y);
+    if (hit) {
+      g.dead = true;
+      setPhase('over');
+      setNewBest(submitBest(g.score));
+      return;
     }
-    
-    return () => {
-      if (gameLoopRef.current) {
-        clearInterval(gameLoopRef.current);
+    g.prev = g.snake;
+    g.snake = [head, ...body];
+    if (eating) {
+      g.score += 10;
+      g.step = Math.max(MIN_STEP_MS, g.step - 4);
+      g.food = placeFood(g.snake);
+      setScore(g.score);
+    }
+  }, [submitBest]);
+
+  useEffect(() => {
+    let raf;
+    let last = performance.now();
+    const loop = (now) => {
+      const g = game.current;
+      const dt = Math.min(now - last, 100);
+      last = now;
+      if (phase === 'playing') {
+        g.acc += dt;
+        while (g.acc >= g.step && !g.dead) {
+          g.acc -= g.step;
+          tick();
+        }
+      }
+      draw(canvasRef.current, g, Math.min(g.acc / g.step, 1), now);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [phase, tick]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const dir = KEYS[e.key];
+      if (dir) {
+        e.preventDefault();
+        if (phase === 'ready' || phase === 'over') start();
+        turn(dir);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        if (phase === 'playing') setPhase('paused');
+        else start();
       }
     };
-  }, [moveSnake, gameOver, isPaused, speed, direction]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
-  // Handle touch controls for mobile
-  const handleTouchControl = (newDirection) => {
-    if ((newDirection === 'UP' && directionRef.current !== 'DOWN') ||
-        (newDirection === 'DOWN' && directionRef.current !== 'UP') ||
-        (newDirection === 'LEFT' && directionRef.current !== 'RIGHT') ||
-        (newDirection === 'RIGHT' && directionRef.current !== 'LEFT')) {
-      directionRef.current = newDirection;
-      setDirection(newDirection);
-    }
+  // Swipe anywhere on the board.
+  const swipe = useRef(null);
+  const onPointerDown = (e) => { swipe.current = { x: e.clientX, y: e.clientY }; };
+  const onPointerUp = (e) => {
+    if (!swipe.current) return;
+    const dx = e.clientX - swipe.current.x;
+    const dy = e.clientY - swipe.current.y;
+    swipe.current = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    if (phase !== 'playing') start();
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
   };
 
-  // Get segment style based on position in snake - FIXED to use predefined Tailwind classes
-  const getSegmentStyle = (index, total) => {
-    if (index === 0) {
-      // Head
-      return "bg-emerald-600 rounded-md shadow-lg";
-    } else if (index === total - 1) {
-      // Tail
-      return "bg-emerald-400 rounded-md shadow-md";
-    } else {
-      // Body segments - use predefined classes instead of dynamic string interpolation
-      // Use different styles based on position to create a gradient effect
-      if (index < total / 3) {
-        return "bg-emerald-500 rounded-sm shadow-sm";
-      } else if (index < total * 2 / 3) {
-        return "bg-emerald-400 rounded-sm shadow-sm";
-      } else {
-        return "bg-emerald-300 rounded-sm shadow-sm";
-      }
-    }
+  const press = (dir) => {
+    if (phase !== 'playing') start();
+    turn(dir);
   };
 
   return (
-    <div className="flex flex-col items-center justify-center p-4">
-      {/* Floating Instructions Panel */}
-      <div className="fixed top-4 right-4 text-sm text-gray-600 bg-gray-100 p-4 rounded-lg shadow-md max-w-xs z-10 opacity-80 hover:opacity-100 transition-opacity">
-        <h3 className="font-bold text-center mb-2">How to Play</h3>
-        <ul className="space-y-1">
-          <li>• Use arrow keys or touch controls to move</li>
-          <li>• Eat the food to grow longer</li>
-          <li>• Avoid hitting walls or yourself</li>
-          <li>• Space to pause/resume</li>
-        </ul>
+    <GameShell
+      title="Snake"
+      icon={Zap}
+      subtitle="Eat, grow, and don't bump into yourself."
+      stats={<><Stat label="Score" value={score} /><Stat label="Best" value={best} /></>}
+      actions={phase === 'playing' || phase === 'paused' ? (
+        <button type="button" className="chip" onClick={() => setPhase(phase === 'playing' ? 'paused' : 'playing')}>
+          {phase === 'playing' ? <Pause size={18} /> : <Play size={18} />}
+          <span className="hidden sm:inline">{phase === 'playing' ? 'Pause' : 'Resume'}</span>
+        </button>
+      ) : null}
+    >
+      <div className="paper-card relative mx-auto aspect-square w-full max-w-[26rem] overflow-hidden p-2">
+        <canvas
+          ref={canvasRef}
+          className="block h-full w-full touch-none rounded-2xl"
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          aria-label="Snake board"
+        />
+        <Overlay show={phase === 'ready'} title="Ready?">
+          <p>Arrow keys or swipe to steer.</p>
+          <button type="button" className="btn-primary mt-4 w-full" onClick={start}><Play size={18} /> Start</button>
+        </Overlay>
+        <Overlay show={phase === 'paused'} title="Paused">
+          <button type="button" className="btn-primary mt-3 w-full" onClick={start}><Play size={18} /> Resume</button>
+        </Overlay>
+        <Overlay show={phase === 'over'} title={newBest ? 'New best!' : 'Oops!'}>
+          <p>You scored <b className="text-ink">{score}</b>.</p>
+          <button type="button" className="btn-primary mt-4 w-full" onClick={start}><RotateCcw size={18} /> Play again</button>
+        </Overlay>
       </div>
-      
-      {/* Game title and score display */}
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-emerald-700 text-center mb-2">Snake Game</h2>
-        <div className="text-xl font-bold bg-emerald-100 px-4 py-2 rounded-full shadow-md">
-          Score: <span className="text-emerald-600">{score}</span>
-        </div>
-      </div>
-      
-      {/* Game board */}
-      <div 
-        className="border-4 border-emerald-700 bg-emerald-50 relative rounded-lg shadow-xl overflow-hidden"
-        style={{ 
-          width: `${boardSize * cellSize}px`, 
-          height: `${boardSize * cellSize}px` 
-        }}
-      >
-        {/* Background grid for visual effect */}
-        <div className="absolute inset-0 grid grid-cols-20 grid-rows-20">
-          {Array.from({ length: boardSize * boardSize }).map((_, i) => (
-            <div 
-              key={i} 
-              className={`border border-emerald-100 ${(i + Math.floor(i / boardSize)) % 2 === 0 ? 'bg-emerald-50' : 'bg-emerald-100/30'}`}
-            />
-          ))}
-        </div>
-        
-        {/* Render snake */}
-        {snake.map((segment, index) => {
-          // Eye positions for head
-          const eyeStyle = "absolute w-1 h-1 bg-white rounded-full";
-          const eyePosition = {
-            'UP': [
-              { top: '3px', left: '3px' },
-              { top: '3px', right: '3px' }
-            ],
-            'DOWN': [
-              { bottom: '3px', left: '3px' },
-              { bottom: '3px', right: '3px' }
-            ],
-            'LEFT': [
-              { top: '3px', left: '3px' },
-              { bottom: '3px', left: '3px' }
-            ],
-            'RIGHT': [
-              { top: '3px', right: '3px' },
-              { bottom: '3px', right: '3px' }
-            ]
-          };
-          
-          return (
-            <div
-              key={index}
-              className={`absolute ${getSegmentStyle(index, snake.length)}`}
-              style={{
-                width: `${cellSize - 2}px`,
-                height: `${cellSize - 2}px`,
-                left: `${segment.x * cellSize}px`,
-                top: `${segment.y * cellSize}px`,
-                transition: 'all 0.1s'
-              }}
-            >
-              {/* Add eyes to head */}
-              {index === 0 && (
-                <>
-                  <div className={eyeStyle} style={eyePosition[direction][0]}></div>
-                  <div className={eyeStyle} style={eyePosition[direction][1]}></div>
-                </>
-              )}
-            </div>
-          );
-        })}
-        
-        {/* Debug indicator to show number of segments */}
-        <div className="absolute top-2 left-2 text-xs text-black bg-white bg-opacity-70 px-2 py-1 rounded-md">
-          Length: {snake.length}
-        </div>
-        
-        {/* Render food with shadow effect and pulse animation */}
-        <div
-          className="absolute bg-red-500 rounded-full shadow-lg animate-pulse"
-          style={{
-            width: `${cellSize - 4}px`,
-            height: `${cellSize - 4}px`,
-            left: `${food.x * cellSize + 2}px`,
-            top: `${food.y * cellSize + 2}px`,
-            boxShadow: '0 0 10px rgba(220, 38, 38, 0.7)'
-          }}
-        >
-          {/* Food decoration */}
-          <div className="absolute w-2 h-1 bg-green-500 rounded-full top-0 left-1/4"></div>
-        </div>
-        
-        {/* Game over overlay */}
-        {gameOver && (
-          <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col items-center justify-center text-white backdrop-blur-sm">
-            <div className="text-3xl font-bold mb-4 text-red-500">Game Over!</div>
-            <div className="text-2xl mb-6">Final Score: <span className="text-emerald-400">{score}</span></div>
-            <button 
-              onClick={resetGame}
-              className="bg-emerald-500 hover:bg-emerald-600 px-6 py-3 rounded-full text-lg font-bold shadow-lg transition-all hover:scale-105"
-            >
-              Play Again
-            </button>
-          </div>
-        )}
-        
-        {/* Pause overlay */}
-        {isPaused && !gameOver && (
-          <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center text-white backdrop-blur-sm">
-            <div className="text-3xl font-bold">Paused</div>
-          </div>
-        )}
-      </div>
-      
-      {/* Game controls */}
-      <div className="mt-8">
-        <div className="flex justify-center mb-2">
-          <button
-            onClick={() => handleTouchControl('UP')}
-            className="w-14 h-14 bg-emerald-200 hover:bg-emerald-300 flex items-center justify-center rounded-full shadow-md text-2xl"
-          >
-            ↑
-          </button>
-        </div>
-        <div className="flex justify-center">
-          <button
-            onClick={() => handleTouchControl('LEFT')}
-            className="w-14 h-14 bg-emerald-200 hover:bg-emerald-300 flex items-center justify-center rounded-full shadow-md mr-6 text-2xl"
-          >
-            ←
-          </button>
-          <button
-            onClick={() => handleTouchControl('DOWN')}
-            className="w-14 h-14 bg-emerald-200 hover:bg-emerald-300 flex items-center justify-center rounded-full shadow-md text-2xl"
-          >
-            ↓
-          </button>
-          <button
-            onClick={() => handleTouchControl('RIGHT')}
-            className="w-14 h-14 bg-emerald-200 hover:bg-emerald-300 flex items-center justify-center rounded-full shadow-md ml-6 text-2xl"
-          >
-            →
-          </button>
-        </div>
-        <div className="flex justify-center mt-6">
-          <button
-            onClick={() => setIsPaused(prev => !prev)}
-            className="px-6 py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-full shadow-md mr-4 font-bold"
-          >
-            {isPaused ? 'Resume' : 'Pause'}
-          </button>
-          <button
-            onClick={resetGame}
-            className="px-6 py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-full shadow-md font-bold"
-          >
-            Restart
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
 
-export default SnakeGame;
+      <div className="mx-auto mt-5 grid w-44 grid-cols-3 gap-2 lg:hidden" aria-label="Direction buttons">
+        <span />
+        <PadButton label="Up" onPress={() => press('up')}><ArrowUp /></PadButton>
+        <span />
+        <PadButton label="Left" onPress={() => press('left')}><ArrowLeft /></PadButton>
+        <PadButton label="Down" onPress={() => press('down')}><ArrowDown /></PadButton>
+        <PadButton label="Right" onPress={() => press('right')}><ArrowRight /></PadButton>
+      </div>
+      <Hint>Arrow keys or WASD to move · Space to pause</Hint>
+    </GameShell>
+  );
+}
+
+function PadButton({ label, onPress, children }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerDown={(e) => { e.preventDefault(); onPress(); }}
+      className="flex aspect-square items-center justify-center rounded-2xl border border-paper-line bg-paper-card text-[var(--accent-ink)] shadow-sm transition-transform duration-100 active:scale-95"
+    >
+      {children}
+    </button>
+  );
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function draw(canvas, g, t, now) {
+  if (!canvas) return;
+  const { ctx, width, dpr } = fitCanvas(canvas);
+  const cell = width / GRID;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Soft checkered paper.
+  ctx.fillStyle = '#F8EFDD';
+  ctx.fillRect(0, 0, width, width);
+  ctx.fillStyle = '#F2E5CC';
+  for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) {
+    if ((x + y) % 2) ctx.fillRect(x * cell, y * cell, cell, cell);
+  }
+
+  // Food: a berry that gently breathes.
+  const pulse = 1 + Math.sin(now / 260) * 0.08;
+  const fx = (g.food.x + 0.5) * cell;
+  const fy = (g.food.y + 0.5) * cell;
+  ctx.fillStyle = 'rgba(207,127,91,0.25)';
+  ctx.beginPath();
+  ctx.arc(fx, fy, cell * 0.48 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#CF6B4B';
+  ctx.beginPath();
+  ctx.arc(fx, fy, cell * 0.32 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6E8B3D';
+  ctx.beginPath();
+  ctx.ellipse(fx + cell * 0.12, fy - cell * 0.32, cell * 0.12, cell * 0.06, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Snake: one thick rounded line through every segment, each sliding from where it was.
+  const points = g.snake.map((seg, i) => {
+    const from = g.prev[i] || g.prev[g.prev.length - 1];
+    return { x: (lerp(from.x, seg.x, t) + 0.5) * cell, y: (lerp(from.y, seg.y, t) + 0.5) * cell };
+  });
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#4F6E3F';
+  ctx.lineWidth = cell * 0.78;
+  ctx.beginPath();
+  points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  if (points.length === 1) ctx.lineTo(points[0].x + 0.01, points[0].y);
+  ctx.stroke();
+  ctx.strokeStyle = '#7FA36B';
+  ctx.lineWidth = cell * 0.56;
+  ctx.stroke();
+
+  // Eyes look where the snake is heading.
+  const [dx, dy] = DIRS[g.dir];
+  const head = points[0];
+  for (const side of [-1, 1]) {
+    const ex = head.x + dx * cell * 0.12 + -dy * side * cell * 0.17;
+    const ey = head.y + dy * cell * 0.12 + dx * side * cell * 0.17;
+    ctx.fillStyle = '#FFFDF8';
+    ctx.beginPath();
+    ctx.arc(ex, ey, cell * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3A220E';
+    ctx.beginPath();
+    ctx.arc(ex + dx * cell * 0.04, ey + dy * cell * 0.04, cell * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}

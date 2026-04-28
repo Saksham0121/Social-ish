@@ -344,3 +344,26 @@
   .collage-card[data-glow] img { animation: none; }
   .home-clouds img { animation: none; }
 }
+
+/* Paper colour behind every page, so route fades never flash white. */
+body {
+  background-color: #fbf6ec;
+}
+
+/* ---------- 2048 tiles: slide by transform, pop on merge, fade in when new ---------- */
+.tile-slot {
+  width: calc((100% - 3 * var(--gap)) / 4);
+  height: calc((100% - 3 * var(--gap)) / 4);
+  transform: translate(calc(var(--c) * (100% + var(--gap))), calc(var(--r) * (100% + var(--gap))));
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.tile-in { animation: tile-in 180ms cubic-bezier(0.23, 1, 0.32, 1) 90ms both; }
+.tile-pop { animation: tile-pop 200ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both; }
+@keyframes tile-in { from { opacity: 0; transform: scale(0.9); } }
+@keyframes tile-pop { 50% { transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  .tile-slot { transition: none; }
+  .tile-pop { animation: none; }
+  .tile-in { animation: tile-fade 150ms ease-out both; }
+  @keyframes tile-fade { from { opacity: 0; } }
+}

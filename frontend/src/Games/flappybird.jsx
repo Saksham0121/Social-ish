@@ -1,646 +1,268 @@
-import React, { useState, useEffect, useRef } from 'react';
-import MovingCloudBackground from '../components/MovingCloudBackground';
-import MovingCloudsBackground from '../components/MovingCloudBackground';
+import { useEffect, useRef, useState } from 'react';
+import { Bird, Play, RotateCcw } from 'lucide-react';
+import { GameShell, Hint, Overlay, Stat } from './GameUI';
+import { fitCanvas, useBest } from './gameUtils';
 
-const FlappyBird = () => {
-  // Game settings
-  const gameWidth = 320;
-  const gameHeight = 480;
-  const gravity = 0.25;
-  const jumpStrength = 7;
-  const pipeWidth = 52;
-  const pipeGap = 160;
-  const pipeSpeed = 1.5;
-  const pipeSpawnInterval = 2200;
-  
-  // Game state
-  const [gameStarted, setGameStarted] = useState(false);
-  const [gameOver, setGameOver] = useState(false);
-  const [gameFrozen, setGameFrozen] = useState(false);
+// Logical playfield; the canvas scales it to whatever width it gets.
+const W = 320;
+const H = 480;
+const GROUND = 56;
+const BIRD_X = 92;
+const BIRD_R = 13;
+const GRAVITY = 1400; // px/s²
+const FLAP = -400; // px/s
+const MAX_FALL = 620;
+const PILLAR_W = 56;
+const GAP = 142;
+const SPACING = 190;
+const START_SPEED = 120; // px/s
+
+const freshWorld = () => ({ y: H / 2 - 30, vy: 0, pillars: [], speed: START_SPEED, scroll: 0, score: 0, flapAt: 0, dead: false });
+
+export default function PaperFlight() {
+  const canvasRef = useRef(null);
+  const world = useRef(freshWorld());
+  const [phase, setPhase] = useState('ready'); // ready | playing | over
+  const [showOver, setShowOver] = useState(false);
   const [score, setScore] = useState(0);
-  const [highScore, setHighScore] = useState(0);
-  
-  // Bird state
-  const [birdPosition, setBirdPosition] = useState(gameHeight / 2);
-  const [birdVelocity, setBirdVelocity] = useState(0);
-  
-  // Pipes state
-  const [pipes, setPipes] = useState([]);
-  
-  // Refs for animation
-  const animationFrameId = useRef();
-  const lastPipeTime = useRef(0);
-  const gameAreaRef = useRef(null);
-  const dayNightCycleRef = useRef(0);
-  
-  // Start the game
-  const startGame = () => {
-    if (gameOver) {
-      setPipes([]);
-      setBirdPosition(gameHeight / 2);
-      setBirdVelocity(0);
-      setScore(0);
-      setGameOver(false);
-      setGameFrozen(false);
-    }
-    setGameStarted(true);
+  const [best, submitBest] = useBest('flappyBest');
+  const [newBest, setNewBest] = useState(false);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  const flap = () => {
+    const w = world.current;
+    if (phaseRef.current === 'over') return;
+    if (phaseRef.current === 'ready') setPhase('playing');
+    w.vy = FLAP;
+    w.flapAt = performance.now();
   };
-  
-  // Handle jump
-  const handleJump = () => {
-    if (!gameStarted) {
-      startGame();
-      return;
-    }
-    
-    if (!gameOver && !gameFrozen) {
-      setBirdVelocity(-jumpStrength);
-    }
+
+  const restart = () => {
+    world.current = freshWorld();
+    setScore(0);
+    setNewBest(false);
+    setShowOver(false);
+    setPhase('ready');
   };
-  
-  // Handle keyboard input
+
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.code === 'Space' || e.key === ' ') {
-        handleJump();
-        e.preventDefault();
-      }
-    };
-    
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [gameStarted, gameOver, gameFrozen]);
-  
-  // Day/night cycle effect
-  useEffect(() => {
-    if (!gameStarted || gameFrozen) return;
-    
-    const interval = setInterval(() => {
-      dayNightCycleRef.current = (dayNightCycleRef.current + 0.1) % 100;
-    }, 300);
-    
-    return () => clearInterval(interval);
-  }, [gameStarted, gameFrozen]);
-  
-  // Generate a new pipe
-  const generatePipe = () => {
-    const pipeHeight = Math.floor(Math.random() * (gameHeight - pipeGap - 140)) + 70;
-    
-    return {
-      id: Date.now(),
-      x: gameWidth,
-      topHeight: pipeHeight,
-      bottomY: pipeHeight + pipeGap,
-      passed: false,
-    };
-  };
-  
-  // Function to check collisions and freeze game if collision detected
-  const checkCollisions = (birdPos, allPipes) => {
-    const birdLeft = gameWidth / 2 - 12;
-    const birdRight = gameWidth / 2 + 12;
-    const birdTop = birdPos;
-    const birdBottom = birdPos + 24;
-    
-    for (const pipe of allPipes) {
-      const pipeLeft = pipe.x;
-      const pipeRight = pipe.x + pipeWidth;
-      
-      // Check if bird is horizontally aligned with pipe
-      if (birdRight > pipeLeft && birdLeft < pipeRight) {
-        // Check if bird hits top pipe
-        if (birdTop < pipe.topHeight || birdBottom > pipe.bottomY) {
-          setGameFrozen(true);
-          setTimeout(() => {
-            setGameOver(true);
-          }, 1000);
-          return true;
+    let raf;
+    let last = performance.now();
+    let overTimer;
+    const loop = (now) => {
+      const dt = Math.min((now - last) / 1000, 1 / 30);
+      last = now;
+      const w = world.current;
+      const playing = phaseRef.current === 'playing';
+
+      if (playing || (phaseRef.current === 'over' && w.y < H - GROUND - BIRD_R)) {
+        w.vy = Math.min(w.vy + GRAVITY * dt, MAX_FALL);
+        w.y = Math.min(w.y + w.vy * dt, H - GROUND - BIRD_R);
+        if (w.y < BIRD_R) { // the sky is a soft ceiling, not a game over
+          w.y = BIRD_R;
+          w.vy = Math.max(w.vy, 0);
         }
       }
-    }
-    return false;
-  };
-  
-  // Game loop
-  useEffect(() => {
-    if (!gameStarted || gameFrozen) return;
-    
-    const updateGameState = (timestamp) => {
-      if (!lastPipeTime.current) lastPipeTime.current = timestamp;
-      
-      // Update bird position
-      setBirdPosition((prevPosition) => {
-        const newPosition = prevPosition + birdVelocity;
-        
-        // Check boundaries
-        if (newPosition < 0 || newPosition > gameHeight - 24) {
-          setGameFrozen(true);
-          setTimeout(() => {
-            setGameOver(true);
-          }, 1000);
-          return prevPosition;
+      if (phaseRef.current !== 'over') w.scroll += (playing ? w.speed : 40) * dt;
+
+      if (playing) {
+        for (const p of w.pillars) p.x -= w.speed * dt;
+        w.pillars = w.pillars.filter((p) => p.x > -PILLAR_W);
+        const lastPillar = w.pillars[w.pillars.length - 1];
+        if (!lastPillar || lastPillar.x < W - SPACING) {
+          w.pillars.push({ x: W + 20, gapY: 90 + Math.random() * (H - GROUND - GAP - 150), passed: false });
         }
-        
-        return newPosition;
-      });
-      
-      // Update bird velocity (gravity)
-      setBirdVelocity((prevVelocity) => prevVelocity + gravity);
-      
-      // Update pipe positions
-      setPipes((prevPipes) => {
-        return prevPipes
-          .map((pipe) => {
-            // Move pipe to the left
-            const newX = pipe.x - pipeSpeed;
-            
-            // Check if bird passed the pipe
-            if (!pipe.passed && newX + pipeWidth < gameWidth / 2 - 12) {
-              setScore((prevScore) => {
-                const newScore = prevScore + 1;
-                if (newScore > highScore) {
-                  setHighScore(newScore);
-                }
-                return newScore;
-              });
-              return { ...pipe, x: newX, passed: true };
-            }
-            
-            return { ...pipe, x: newX };
-          })
-          .filter((pipe) => pipe.x + pipeWidth > 0);
-      });
-      
-      // Generate new pipes
-      if (timestamp - lastPipeTime.current > pipeSpawnInterval) {
-        setPipes((prevPipes) => [...prevPipes, generatePipe()]);
-        lastPipeTime.current = timestamp;
+        for (const p of w.pillars) {
+          if (!p.passed && p.x + PILLAR_W < BIRD_X - BIRD_R) {
+            p.passed = true;
+            w.score += 1;
+            w.speed = Math.min(START_SPEED + w.score * 2.5, 190);
+            setScore(w.score);
+          }
+        }
+        if (hits(w)) {
+          w.dead = true;
+          w.vy = Math.max(w.vy, 0);
+          setPhase('over');
+          setNewBest(submitBest(w.score));
+          overTimer = setTimeout(() => setShowOver(true), 550); // let the fall land before the card appears
+        }
       }
-      
-      // Check for collisions
-      const hasCollision = checkCollisions(birdPosition, pipes);
-      
-      // Continue the animation if game is still on and no collision
-      if (!gameOver && !hasCollision) {
-        animationFrameId.current = requestAnimationFrame(updateGameState);
-      }
+
+      draw(canvasRef.current, w, now, phaseRef.current);
+      raf = requestAnimationFrame(loop);
     };
-    
-    animationFrameId.current = requestAnimationFrame(updateGameState);
-    
+    raf = requestAnimationFrame(loop);
     return () => {
-      cancelAnimationFrame(animationFrameId.current);
+      cancelAnimationFrame(raf);
+      clearTimeout(overTimer);
     };
-  }, [gameStarted, gameOver, birdVelocity, pipes, birdPosition, gameFrozen]);
-  
-  // Render the pipe
-  const renderPipe = (pipe, position) => {
-    const isTop = position === 'top';
-    const height = isTop ? pipe.topHeight : gameHeight - pipe.bottomY;
-    const pipeY = isTop ? 0 : pipe.bottomY;
-    
-    return (
-      <div 
-        className="absolute"
-        style={{
-          left: `${pipe.x}px`,
-          top: `${pipeY}px`,
-          width: `${pipeWidth}px`,
-          height: `${height}px`,
-        }}
-      >
-        {/* Main Pipe Body */}
-        <div className="absolute w-full h-full bg-green-500"></div>
-        
-        {/* Lighter vertical stripes */}
-        <div className="absolute h-full w-3 left-4 bg-green-300"></div>
-        <div className="absolute h-full w-1 left-9 bg-green-300"></div>
-        
-        {/* Pipe lip/border */}
-        <div 
-          className={`absolute left-0 w-full bg-gray-800 ${isTop ? 'bottom-0' : 'top-0'}`}
-          style={{ height: '20px' }}
-        >
-          {/* Inner pipe lip */}
-          <div 
-            className="absolute left-2 w-full bg-green-500" 
-            style={{ top: '4px', height: '12px', width: 'calc(100% - 4px)' }}
-          >
-            {/* Lighter vertical stripes in lip */}
-            <div className="absolute h-full w-3 left-2 bg-green-300"></div>
-            <div className="absolute h-full w-1 left-7 bg-green-300"></div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-  
-  // Render more realistic cloud
-  const renderCloud = (left, top, scale = 1, speed = 0) => {
-    const adjustedLeft = ((Number(left.replace('px', '')) - (speed * 0.2)) % (gameWidth + 100)) - 50;
-    
-    return (
-      <div className="absolute" style={{ left: `${adjustedLeft}px`, top }}>
-        {/* Main cloud body */}
-        <div 
-          className="bg-white rounded-full" 
-          style={{ 
-            width: `${60 * scale}px`, 
-            height: `${30 * scale}px`,
-            opacity: 0.9
-          }}
-        ></div>
-        
-        {/* Cloud puffs */}
-        <div 
-          className="absolute bg-white rounded-full" 
-          style={{ 
-            width: `${35 * scale}px`, 
-            height: `${35 * scale}px`, 
-            left: `${10 * scale}px`, 
-            top: `${-15 * scale}px`,
-            opacity: 0.9
-          }}
-        ></div>
-        
-        <div 
-          className="absolute bg-white rounded-full" 
-          style={{ 
-            width: `${25 * scale}px`, 
-            height: `${25 * scale}px`, 
-            left: `${35 * scale}px`, 
-            top: `${-10 * scale}px`,
-            opacity: 0.9
-          }}
-        ></div>
-        
-        <div 
-          className="absolute bg-white rounded-full" 
-          style={{ 
-            width: `${30 * scale}px`, 
-            height: `${30 * scale}px`, 
-            left: `${30 * scale}px`, 
-            top: `${-5 * scale}px`,
-            opacity: 0.9
-          }}
-        ></div>
-      </div>
-    );
-  };
-  
-  // Render a star for night sky
-  const renderStar = (left, top, size = 1, blink = false) => {
-    const opacity = blink ? (Math.sin(Date.now() / 1000) + 1) / 2 * 0.8 + 0.2 : 0.8;
-    
-    return (
-      <div 
-        className="absolute bg-white rounded-full" 
-        style={{ 
-          left, 
-          top, 
-          width: `${size}px`, 
-          height: `${size}px`,
-          opacity
-        }}
-      ></div>
-    );
-  };
-  
-  // Render sun or moon
-  const renderCelestial = (dayProgress) => {
-    // Determine if it's day or night (0-50 is day, 50-100 is night)
-    const isDaytime = dayProgress < 50;
-    const progress = isDaytime ? dayProgress * 2 : (dayProgress - 50) * 2;
-    
-    // Calculate position along arc
-    const angle = progress * Math.PI;
-    const radius = gameHeight * 0.8;
-    const centerX = gameWidth / 2;
-    const x = centerX + Math.cos(angle) * radius;
-    const y = gameHeight - Math.sin(angle) * radius;
-    
-    if (isDaytime) {
-      // Render sun
-      return (
-        <div 
-          className="absolute bg-yellow-300 rounded-full shadow-lg"
-          style={{
-            left: `${x - 20}px`,
-            top: `${y - 20}px`,
-            width: '40px',
-            height: '40px',
-            boxShadow: '0 0 20px 10px rgba(255, 255, 0, 0.3)'
-          }}
-        ></div>
-      );
-    } else {
-      // Render moon
-      return (
-        <div 
-          className="absolute bg-gray-100 rounded-full"
-          style={{
-            left: `${x - 15}px`,
-            top: `${y - 15}px`,
-            width: '30px',
-            height: '30px'
-          }}
-        >
-          {/* Moon crater details */}
-          <div className="absolute bg-gray-200 rounded-full w-2 h-2 top-2 left-4"></div>
-          <div className="absolute bg-gray-200 rounded-full w-3 h-3 top-5 left-2"></div>
-          <div className="absolute bg-gray-200 rounded-full w-2 h-2 top-6 left-6"></div>
-        </div>
-      );
-    }
-  };
-  
-  // Calculate background color based on day/night cycle
-  const getBackgroundStyle = () => {
-    const dayProgress = dayNightCycleRef.current;
-    let skyColor;
-    
-    if (dayProgress < 40) {
-      // Day: bright blue
-      skyColor = '#4AC0CF';
-    } else if (dayProgress < 50) {
-      // Sunset: orange-pink gradient
-      skyColor = 'linear-gradient(to bottom, #FF9966, #FF5E62, #4AC0CF)';
-    } else if (dayProgress < 90) {
-      // Night: dark blue
-      skyColor = '#0A2342';
-    } else {
-      // Dawn: purple-orange gradient
-      skyColor = 'linear-gradient(to bottom, #7B68EE, #FF9966, #4AC0CF)';
-    }
-    
-    return {
-      width: `${gameWidth}px`,
-      height: `${gameHeight}px`,
-      background: skyColor,
-      imageRendering: 'pixelated',
-      transition: 'background 2s ease'
+  }, [submitBest]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== ' ' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      if (phaseRef.current === 'over') {
+        if (showOver) restart();
+      } else flap();
     };
-  };
-  
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   return (
-    <div className="flex flex-col items-center justify-center h-screen">
-      <MovingCloudsBackground />
-      <div 
-        ref={gameAreaRef}
-        className="relative overflow-hidden rounded-lg shadow-lg cursor-pointer"
-        style={getBackgroundStyle()}
-        onClick={handleJump}
-        onTouchStart={handleJump}
-      >
-        {/* Sun or Moon */}
-        {renderCelestial(dayNightCycleRef.current)}
-        
-        {/* Stars (only visible at night) */}
-        {dayNightCycleRef.current >= 50 && dayNightCycleRef.current < 90 && (
-          <>
-            {renderStar('50px', '30px', 2, true)}
-            {renderStar('100px', '60px', 3)}
-            {renderStar('150px', '20px', 2)}
-            {renderStar('200px', '40px', 3, true)}
-            {renderStar('250px', '70px', 2)}
-            {renderStar('70px', '80px', 2, true)}
-            {renderStar('170px', '100px', 2)}
-            {renderStar('270px', '30px', 2, true)}
-          </>
-        )}
-        
-        {/* Clouds with movement */}
-        {dayNightCycleRef.current < 50 || dayNightCycleRef.current >= 90 ? (
-          <>
-            {renderCloud('20px', '40px', 1.2, score)}
-            {renderCloud('120px', '60px', 1, score)}
-            {renderCloud('220px', '30px', 1.5, score)}
-            {renderCloud('320px', '50px', 1.3, score)}
-          </>
-        ) : (
-          // Fewer clouds at night with lower opacity
-          <>
-            {renderCloud('50px', '70px', 1, score)}
-            {renderCloud('200px', '40px', 1.2, score)}
-          </>
-        )}
-        
-        {/* Mountains in background */}
-        <div className="absolute bottom-0 w-full" style={{ height: '180px', zIndex: 1 }}>
-          {/* Far mountains */}
-          <div 
-            className="absolute bottom-0 w-full"
-            style={{ 
-              height: '100px',
-              background: 'linear-gradient(180deg, rgba(103, 58, 183, 0.5) 0%, rgba(98, 79, 130, 0.7) 100%)'
-            }}
-          >
-            <svg width={gameWidth} height="100" viewBox={`0 0 ${gameWidth} 100`} fill="none">
-              <path d="M0,100 L80,40 L120,70 L200,20 L240,50 L320,30 L320,100 Z" fill="rgba(103, 58, 183, 0.4)" />
-            </svg>
-          </div>
-          
-          {/* Closer mountains */}
-          <div 
-            className="absolute bottom-0 w-full"
-            style={{ 
-              height: '70px',
-              background: 'linear-gradient(180deg, rgba(76, 175, 80, 0.5) 0%, rgba(27, 94, 32, 0.6) 100%)'
-            }}
-          >
-            <svg width={gameWidth} height="70" viewBox={`0 0 ${gameWidth} 70`} fill="none">
-              <path d="M0,70 L40,40 L80,60 L130,20 L160,40 L190,30 L230,50 L270,20 L320,30 L320,70 Z" fill="rgba(56, 142, 60, 0.5)" />
-            </svg>
-          </div>
-        </div>
-        
-        {/* City Skyline with improved styling */}
-        <div 
-          className="absolute bottom-0 w-full"
-          style={{ height: '120px', zIndex: 2 }}
-        >
-          {/* City Buildings */}
-          <div className="absolute bottom-0 w-full flex items-end" style={{ height: '80px' }}>
-            {/* Building 1 */}
-            <div className="h-12 w-12 bg-blue-400 opacity-80 mx-1 shadow-md">
-              <div className="grid grid-cols-2 gap-1 p-1">
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-              </div>
-            </div>
-            
-            {/* Building 2 */}
-            <div className="h-20 w-14 bg-purple-300 opacity-80 mx-1 shadow-md">
-              <div className="grid grid-cols-3 gap-1 p-1">
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-              </div>
-            </div>
-            
-            {/* Building 3 - Skyscraper */}
-            <div className="h-24 w-12 bg-gray-400 opacity-80 mx-1 relative shadow-md">
-              <div className="absolute top-0 left-0 w-full h-full grid grid-cols-2 gap-1 p-1">
-                {Array(10).fill(0).map((_, i) => (
-                  <React.Fragment key={i}>
-                    <div className="h-2 w-2 bg-yellow-300"></div>
-                    <div className="h-2 w-2 bg-blue-200"></div>
-                  </React.Fragment>
-                ))}
-              </div>
-              {/* Antenna */}
-              <div className="absolute -top-2 left-5 w-1 h-4 bg-gray-600"></div>
-            </div>
-            
-            {/* Building 4 */}
-            <div className="h-16 w-16 bg-blue-300 opacity-80 mx-1 shadow-md">
-              <div className="grid grid-cols-3 gap-1 p-1">
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-              </div>
-            </div>
-            
-            {/* Building 5 */}
-            <div className="h-28 w-14 bg-indigo-300 opacity-80 mx-1 shadow-md">
-              <div className="grid grid-cols-2 gap-1 p-1">
-                {Array(8).fill(0).map((_, i) => (
-                  <React.Fragment key={i}>
-                    <div className="h-2 w-2 bg-yellow-300"></div>
-                    <div className="h-2 w-2 bg-blue-200"></div>
-                  </React.Fragment>
-                ))}
-              </div>
-            </div>
-            
-            {/* Building 6 */}
-            <div className="h-16 w-10 bg-teal-300 opacity-80 mx-1 shadow-md">
-              <div className="grid grid-cols-2 gap-1 p-1">
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-              </div>
-            </div>
-            
-            {/* Building 7 */}
-            <div className="h-20 w-16 bg-blue-300 opacity-80 mx-1 shadow-md">
-              <div className="grid grid-cols-3 gap-1 p-1">
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-                <div className="h-2 w-2 bg-yellow-300"></div>
-                <div className="h-2 w-2 bg-blue-200"></div>
-              </div>
-            </div>
-          </div>
-          
-          {/* Ground with grass and road */}
-          <div className="absolute bottom-0 w-full h-6">
-            <div className="absolute bottom-0 w-full h-6 bg-gray-700"></div>
-            <div className="absolute bottom-4 w-full h-2 bg-yellow-500"></div>
-            <div className="absolute bottom-2 w-full h-2 bg-green-700"></div>
-          </div>
-        </div>
-        
-        {/* Bird */}
-        <div 
-          className="absolute"
-          style={{
-            left: `${gameWidth / 2 - 12}px`,
-            top: `${birdPosition}px`,
-            width: '24px',
-            height: '24px',
-            transform: `rotate(${birdVelocity * 3}deg)`,
-            transition: gameFrozen ? 'none' : 'transform 0.1s',
-            zIndex: 10
-          }}
-        >
-          {/* Bird Body */}
-          <div className="absolute w-full h-full rounded-full bg-yellow-400"></div>
-          
-          {/* Bird Face/Eyes */}
-          <div className="absolute w-3 h-3 rounded-full bg-white left-4 top-2">
-            <div className="absolute w-1 h-1 rounded-full bg-black left-1 top-1"></div>
-          </div>
-          <div className="absolute w-2 h-2 rounded-full bg-white left-3 top-3"></div>
-          
-          {/* Bird Beak */}
-          <div className="absolute w-4 h-4 rounded-sm bg-orange-500 left-0 top-3"></div>
-          
-          {/* Bird Wing */}
-          <div 
-            className="absolute w-4 h-2 rounded-full left-4 top-5"
-            style={{
-              backgroundColor: '#CB5920',
-              transform: gameFrozen ? 'none' : `rotate(${Math.sin(Date.now() / 200) * 20}deg)`,
-            }}
-          ></div>
-        </div>
-        
-        {/* Pipes with depth effect */}
-        {pipes.map((pipe) => (
-          <React.Fragment key={pipe.id}>
-            <div className="absolute" style={{ zIndex: 5 }}>
-              {renderPipe(pipe, 'top')}
-            </div>
-            <div className="absolute" style={{ zIndex: 5 }}>
-              {renderPipe(pipe, 'bottom')}
-            </div>
-          </React.Fragment>
-        ))}
-        
-        {/* Game UI Overlay */}
-        {!gameStarted && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-70 text-white z-20">
-            <h2 className="text-3xl font-bold mb-4 text-yellow-300">Flappy Bird</h2>
-            <p className="mb-6">Tap or press Space to start</p>
-            <button 
-              className="px-6 py-3 bg-yellow-400 text-black font-bold rounded-full hover:bg-yellow-300 transform transition hover:scale-105"
-              onClick={startGame}
-            >
-              Play
-            </button>
-          </div>
-        )}
-        
-        {gameOver && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-70 text-white z-20">
-            <h2 className="text-3xl font-bold mb-2 text-red-500">Game Over</h2>
-            <p className="mb-1 text-lg">Score: {score}</p>
-            <p className="mb-4 text-lg">High Score: {highScore}</p>
-            <button 
-              className="px-6 py-3 bg-yellow-400 text-black font-bold rounded-full hover:bg-yellow-300 transform transition hover:scale-105"
-              onClick={startGame}
-            >
-              Play Again
-            </button>
-          </div>
-        )}
-        
-        {gameStarted && !gameOver && (
-          <div className="absolute top-4 left-0 w-full text-center text-white font-bold text-2xl z-20">
-            <div className="bg-black bg-opacity-50 rounded-full inline-block px-4 py-1">
-              {score}
-            </div>
-          </div>
-        )}
+    <GameShell
+      title="Paper Flight"
+      icon={Bird}
+      subtitle="Tap to flutter between the pillars. No pressure."
+      stats={<><Stat label="Score" value={score} /><Stat label="Best" value={best} /></>}
+    >
+      <div className="paper-card relative mx-auto w-full max-w-[22rem] overflow-hidden p-2">
+        <canvas
+          ref={canvasRef}
+          className="block aspect-[2/3] w-full touch-none select-none rounded-2xl"
+          onPointerDown={(e) => { e.preventDefault(); flap(); }}
+          aria-label="Paper Flight playfield. Tap or press space to flap."
+        />
+        <Overlay show={phase === 'ready'} title="Paper Flight">
+          <p>Tap, click or press space to flap.</p>
+          <button type="button" className="btn-primary mt-4 w-full" onClick={flap}><Play size={18} /> Fly</button>
+        </Overlay>
+        <Overlay show={showOver} title={newBest ? 'New best!' : 'Bonk!'}>
+          <p>You passed <b className="text-ink">{score}</b> {score === 1 ? 'pillar' : 'pillars'}.</p>
+          <button type="button" className="btn-primary mt-4 w-full" onClick={restart}><RotateCcw size={18} /> Fly again</button>
+        </Overlay>
       </div>
-      
-      <div className="mt-4 text-gray-700">
-        <p className="text-sm">Tap/click or press Space to make the bird fly</p>
-      </div>
-    </div>
+      <Hint>Space or ↑ works too</Hint>
+    </GameShell>
   );
+}
+
+function hits(w) {
+  if (w.y + BIRD_R >= H - GROUND) return true;
+  return w.pillars.some((p) => {
+    const nearestX = Math.max(p.x, Math.min(BIRD_X, p.x + PILLAR_W));
+    if (Math.abs(nearestX - BIRD_X) > BIRD_R) return false;
+    const inGap = w.y - BIRD_R * 0.8 > p.gapY && w.y + BIRD_R * 0.8 < p.gapY + GAP; // a little forgiveness
+    return !inGap;
+  });
+}
+
+const roundRect = (ctx, x, y, w, h, r) => {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
 };
 
-export default FlappyBird;
+function draw(canvas, w, now, phase) {
+  if (!canvas) return;
+  const { ctx, width, dpr } = fitCanvas(canvas);
+  const s = (width / W) * dpr;
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+
+  // Sky wash.
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#F9EFD9');
+  sky.addColorStop(1, '#F3DFC0');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Sun and slow clouds.
+  ctx.fillStyle = 'rgba(233,185,73,0.35)';
+  ctx.beginPath();
+  ctx.arc(250, 80, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,253,248,0.85)';
+  for (const [i, y, size] of [[0, 70, 1], [1, 150, 0.7], [2, 40, 0.55]]) {
+    const x = W + 60 - ((w.scroll * 0.15 + i * 140) % (W + 120));
+    for (const [ox, oy, r] of [[0, 0, 16], [18, -8, 20], [38, 0, 15]]) {
+      ctx.beginPath();
+      ctx.arc(x + ox * size, y + oy * size, r * size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Far hills drift slower than the pillars, which reads as depth.
+  ctx.fillStyle = '#E9D6B4';
+  ctx.beginPath();
+  ctx.moveTo(0, H - GROUND);
+  for (let x = 0; x <= W; x += 8) ctx.lineTo(x, H - GROUND - 40 - Math.sin((x + w.scroll * 0.3) / 45) * 14);
+  ctx.lineTo(W, H - GROUND);
+  ctx.fill();
+
+  // Pillars.
+  for (const p of w.pillars) {
+    for (const [y, h] of [[-10, p.gapY + 10], [p.gapY + GAP, H - GROUND - p.gapY - GAP + 10]]) {
+      ctx.fillStyle = '#8FAE8B';
+      roundRect(ctx, p.x, y, PILLAR_W, h, 12);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,253,248,0.25)';
+      ctx.fillRect(p.x + 8, y + 10, 6, h - 20);
+      ctx.strokeStyle = '#44603F';
+      ctx.lineWidth = 2;
+      roundRect(ctx, p.x, y, PILLAR_W, h, 12);
+      ctx.stroke();
+    }
+    // Caps.
+    for (const y of [p.gapY - 14, p.gapY + GAP]) {
+      ctx.fillStyle = '#7A9C76';
+      roundRect(ctx, p.x - 4, y, PILLAR_W + 8, 14, 7);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Ground with scrolling stripes.
+  ctx.fillStyle = '#E2C99A';
+  ctx.fillRect(0, H - GROUND, W, GROUND);
+  ctx.fillStyle = '#D6B985';
+  for (let x = -(w.scroll % 24); x < W; x += 24) ctx.fillRect(x, H - GROUND + 10, 12, 6);
+  ctx.fillStyle = '#C9A86F';
+  ctx.fillRect(0, H - GROUND, W, 3);
+
+  // Bird: tilts with its speed, wing beats after each flap.
+  const bob = phase === 'ready' ? Math.sin(now / 300) * 6 : 0;
+  const tilt = phase === 'ready' ? 0 : Math.max(-0.5, Math.min(w.vy / 600, 1.2));
+  const wing = Math.sin((now - w.flapAt) / 45) * (now - w.flapAt < 300 || phase === 'ready' ? 1 : 0.3);
+  ctx.save();
+  ctx.translate(BIRD_X, w.y + bob);
+  ctx.rotate(tilt);
+  ctx.fillStyle = 'rgba(58,34,14,0.12)';
+  ctx.beginPath();
+  ctx.ellipse(2, 4, BIRD_R, BIRD_R * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#F2C35B';
+  ctx.strokeStyle = '#3A220E';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, BIRD_R + 2, BIRD_R, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#FFFDF8';
+  ctx.beginPath();
+  ctx.ellipse(-4, 2 + wing * 3, 8, 5, -0.3 + wing * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#E9895B';
+  ctx.beginPath();
+  ctx.moveTo(BIRD_R, -2);
+  ctx.lineTo(BIRD_R + 9, 2);
+  ctx.lineTo(BIRD_R, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#3A220E';
+  ctx.beginPath();
+  ctx.arc(6, -4, w.dead ? 1.2 : 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Big soft score while flying.
+  if (phase === 'playing') {
+    ctx.font = 'bold 44px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(58,34,14,0.18)';
+    ctx.fillText(String(w.score), W / 2, 72);
+  }
+}

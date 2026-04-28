@@ -12,7 +12,7 @@ const ACCENTS = {
   interests: { accent: '#D29AA3', ink: '#85414D', soft: '#F4E1E3' }
 };
 
-export default function PageShell({ accent = 'calm', tint, title, subtitle, icon: Icon, actions, children, width = 'max-w-5xl' }) {
+export default function PageShell({ accent = 'calm', tint, title, subtitle, icon: Icon, actions, children, width = 'max-w-5xl', back = { to: '/', label: 'Home' } }) {
   const colors = ACCENTS[accent];
 
   return (
@@ -26,9 +26,9 @@ export default function PageShell({ accent = 'calm', tint, title, subtitle, icon
       </div>
 
       <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-4 pt-5 sm:px-8 sm:pt-7">
-        <Link to="/" className="back-pill">
+        <Link to={back.to} className="back-pill">
           <ChevronLeft size={20} />
-          <span>Home</span>
+          <span>{back.label}</span>
         </Link>
         <div className="flex items-center gap-2">{actions}</div>
       </header>
