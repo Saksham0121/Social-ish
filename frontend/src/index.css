@@ -263,6 +263,27 @@
 .chip:active { transform: scale(0.96); }
 .chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
 
+/* Text fields on paper: soft fill, accent ring on focus. */
+.paper-input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  padding: 0.65rem 1rem;
+  border-radius: 1rem;
+  border: 1.5px solid #e6d8c3;
+  background: #fbf6ec;
+  color: #3a220e;
+  font-weight: 600;
+  transition: border-color 200ms ease, box-shadow 200ms ease, background-color 200ms ease;
+}
+.paper-input::placeholder { color: #9c8774; font-weight: 500; }
+.paper-input:focus {
+  outline: none;
+  background: #fffdf8;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .paper-page :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
@@ -366,4 +387,15 @@ body {
   .tile-pop { animation: none; }
   .tile-in { animation: tile-fade 150ms ease-out both; }
   @keyframes tile-fade { from { opacity: 0; } }
+}
+
+/* Help page: a slow 4s in / 4s out breathing circle. */
+.breathe-ring { animation: breathe 8s ease-in-out infinite; }
+@keyframes breathe {
+  0%, 100% { transform: scale(0.7); opacity: 0.6; }
+  50% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathe-ring { animation: breathe-fade 8s ease-in-out infinite; }
+  @keyframes breathe-fade { 50% { opacity: 0.5; } }
 }
