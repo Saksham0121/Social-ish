@@ -1,344 +1,229 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowUp, MessageCircle, Sparkles, Trash2, X } from 'lucide-react';
 import axios from 'axios';
+import { PROMPTS } from '../data/icebreakers';
 
 const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
+const HISTORY_KEY = 'chatHistory';
+const EASE_OUT = [0.23, 1, 0.32, 1];
 
-function ChatBotPage() {
-  const [question, setQuestion] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [chatHistory, setChatHistory] = useState([]);
-  const [isChatVisible, setIsChatVisible] = useState(false);
-  const [minimized, setMinimized] = useState(false);
-  
-  // Ref for chat container to enable auto-scrolling
-  const chatContainerRef = useRef(null);
+const PERSONA = "You are Socialish, a gentle companion inside an app for introverts at social gatherings. Be calm, warm and brief (2-4 short sentences). Never pressure the user to keep talking. When it helps, point them to the app's Calm Zone (breathing, grounding, sounds), Icebreakers (conversation starters) or Find My People (matching by shared interests).";
 
-  // Load chat history from localStorage on component mount
+const SUGGESTIONS = [
+  "I'm nervous about a party tonight",
+  'Give me an easy conversation starter',
+  'Help me calm down for a minute'
+];
+
+const readHistory = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY));
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+};
+
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+// Without an API key (like the public demo) Socialish still answers kindly, using what's in the app.
+const offlineReply = (text) => {
+  const t = text.toLowerCase();
+  if (/(start|say|talk|question|conversation|icebreak|opener)/.test(t)) {
+    const [question] = pick(Object.values(PROMPTS).flat());
+    return `Here's a gentle one: "${question}" Ask it, then just listen. Icebreakers has a whole deck of these.`;
+  }
+  if (/(calm|anxious|anxiety|nervous|panic|overwhelm|stress|scared)/.test(t)) {
+    return "That's a very normal feeling. Try breathing in for 4, holding for 4, and out for 6, a few times. Calm Zone can walk you through it, and its Escape button is there if you need a polite exit.";
+  }
+  if (/(friend|people|match|meet|alone|lonely)/.test(t)) {
+    return 'Find My People shows who nearby shares your interests, so you can start with one person rather than the whole room. No rush.';
+  }
+  if (/^(hi|hey|hello|yo)\b/.test(t)) return "Hi, I'm glad you're here. How's your social battery today?";
+  return "I'm resting in this demo, so my answers are simple. In the full app I'm a Gemini-powered buddy. Try asking me for a conversation starter or a way to calm down.";
+};
+
+const askGemini = async (history, question) => {
+  const contents = [
+    { role: 'user', parts: [{ text: PERSONA }] },
+    { role: 'model', parts: [{ text: "Got it. I'm here whenever you're ready." }] },
+    ...history.slice(-12).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
+    { role: 'user', parts: [{ text: question }] }
+  ];
+  const { data } = await axios.post(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
+    { contents },
+    { headers: { 'Content-Type': 'application/json' } }
+  );
+  return data.candidates?.[0]?.content?.parts?.[0]?.text;
+};
+
+export default function Chatbot() {
+  const [open, setOpen] = useState(false);
+  const [history, setHistory] = useState(readHistory);
+  const [draft, setDraft] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const listRef = useRef(null);
+  const inputRef = useRef(null);
+  const buttonRef = useRef(null);
+
   useEffect(() => {
-    const savedHistory = localStorage.getItem('chatHistory');
-    if (savedHistory) {
-      setChatHistory(JSON.parse(savedHistory));
-    }
-  }, []);
-
-  // Save chat history to localStorage whenever it changes
-  useEffect(() => {
-    localStorage.setItem('chatHistory', JSON.stringify(chatHistory));
-  }, [chatHistory]);
-  
-  // Auto-scroll to bottom when chat history changes
-  useEffect(() => {
-    if (chatContainerRef.current && !minimized) {
-      scrollToBottom();
-    }
-  }, [chatHistory, loading, minimized]);
-
-  const scrollToBottom = () => {
-    setTimeout(() => {
-      if (chatContainerRef.current) {
-        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-      }
-    }, 100); // Small delay to ensure content is rendered
-  };
-
-  const askGemini = async () => {
-    if (!question.trim()) return;
-
-    setLoading(true);
-
-    const newUserMessage = { role: 'user', content: question };
-    const historyToSend = [...chatHistory.slice(-12)];
-
-    const generalChatBotPrompt = "You are ChatBuddy, a gentle and understanding AI companion designed specifically for introverts. Your tone is always calm, patient, and never overwhelming. You give thoughtful responses without pressuring the user to continue the conversation. You're supportive and empathetic, creating a safe space for quiet reflection and comfortable interaction.";
-
-    // No key (e.g. the public demo): answer gently instead of failing, and never ship a key to the browser.
-    if (!GEMINI_API_KEY) {
-      await new Promise((resolve) => setTimeout(resolve, 700));
-      setChatHistory(prev => [
-        ...prev,
-        newUserMessage,
-        { role: 'model', content: "I'm resting in this demo, so I can't reply for real. In the full app I'm a calm Gemini-powered buddy you can talk to whenever you like." }
-      ]);
-      setQuestion('');
-      setLoading(false);
-      return;
-    }
-
     try {
-      const contents = [
-        { role: "user", parts: [{ text: generalChatBotPrompt }] },
-        { role: "model", parts: [{ text: "Hi there. I'm ChatBuddy. Feel free to share your thoughts whenever you're ready. No rush." }] }
-      ];
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    } catch {
+      // storage blocked: the chat just lasts this visit
+    }
+  }, [history]);
 
-      historyToSend.forEach(msg => {
-        contents.push({
-          role: msg.role === 'user' ? 'user' : 'model',
-          parts: [{ text: msg.content }]
-        });
-      });
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [history, thinking, open]);
 
-      contents.push({
-        role: "user",
-        parts: [{ text: question }]
-      });
+  useEffect(() => {
+    if (!open) return undefined;
+    inputRef.current?.focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
-      const result = await axios.post(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
-        { contents },
-        { headers: { "Content-Type": "application/json" } }
-      );
-
-      const answer = result.data.candidates?.[0]?.content?.parts?.[0]?.text;
-      const botResponse = answer || 'Something went wrong. Would you like to try again when you\'re ready?';
-
-      setChatHistory(prev => [
-        ...prev,
-        newUserMessage,
-        { role: 'model', content: botResponse }
-      ]);
-
-      setQuestion('');
+  const send = async (text = draft) => {
+    const question = text.trim();
+    if (!question || thinking) return;
+    const before = history;
+    setHistory([...before, { role: 'user', content: question }]);
+    setDraft('');
+    setThinking(true);
+    let answer;
+    try {
+      if (GEMINI_API_KEY) answer = await askGemini(before, question);
+      else {
+        await new Promise((resolve) => setTimeout(resolve, 700 + Math.random() * 500));
+        answer = offlineReply(question);
+      }
     } catch (err) {
-      console.error("Gemini API Error:", err);
-
-      setChatHistory(prev => [
-        ...prev,
-        newUserMessage,
-        { role: 'model', content: "I seem to be having trouble connecting. Let's try again when you're ready." }
-      ]);
+      console.error('Gemini API error:', err);
     }
-
-    setLoading(false);
+    setHistory((prev) => [...prev, { role: 'model', content: answer || "I'm having trouble connecting right now. Let's try again in a moment." }]);
+    setThinking(false);
   };
 
-  const clearHistory = () => {
-    if (window.confirm("Are you sure you want to clear the conversation history?")) {
-      setChatHistory([]);
-      localStorage.removeItem('chatHistory');
-    }
-  };
-
-  const toggleMinimize = () => {
-    setMinimized(!minimized);
-    // When maximizing, scroll to bottom after state update
-    if (minimized) {
-      setTimeout(scrollToBottom, 300); // Wait for animation to complete
-    }
+  const clear = () => {
+    if (window.confirm('Clear this conversation?')) setHistory([]);
   };
 
   return (
-    <div>
-      {/* ChatBot Container */}
-      {isChatVisible ? (
-        <div className={`fixed bottom-4 left-4 ${minimized ? 'w-64' : 'w-96'} bg-white shadow-lg rounded-lg transition-all duration-300 ease-in-out`}>
-          {/* Header */}
-          <div className="bg-amber-800 text-white p-3 rounded-t-lg flex justify-between items-center">
-            <div className="flex items-center">
-              <span className="text-xl mr-2">🤗</span>
-              <h1 className="text-lg font-medium">ChatBuddy</h1>
-            </div>
-            <div className="flex space-x-2">
-              <button 
-                onClick={toggleMinimize}
-                className="p-1 hover:bg-amber-700 rounded"
-                aria-label={minimized ? "Expand chat" : "Minimize chat"}
-              >
-                {minimized ? (
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7"></path>
-                  </svg>
-                ) : (
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path>
-                  </svg>
-                )}
-              </button>
-              <button 
-                onClick={() => setIsChatVisible(false)}
-                className="p-1 hover:bg-amber-700 rounded"
-                aria-label="Close chat"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          {!minimized && (
-            <>
-              {/* Chat Messages */}
-              <div 
-                ref={chatContainerRef}
-                className="h-96 overflow-y-auto p-4 bg-amber-50 scrollbar-thin scrollbar-thumb-amber-300 scrollbar-track-amber-50"
-                style={{ scrollBehavior: 'smooth' }}
-              >
-                {chatHistory.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-center text-gray-500 space-y-4">
-                    <div className="text-5xl">🌱</div>
-                    <p className="text-amber-800 font-medium">Welcome to your quiet space</p>
-                    <p className="text-sm max-w-xs">Feel free to share your thoughts whenever you're comfortable. I'm here to listen.</p>
-                  </div>
-                ) : (
-                  chatHistory.map((message, index) => (
-                    <div
-                      key={index}
-                      className={`mb-4 ${message.role === 'user' ? 'ml-auto max-w-3/4' : 'mr-auto max-w-3/4'}`}
-                    >
-                      <div className={`p-3 rounded-lg ${
-                        message.role === 'user' 
-                          ? 'bg-amber-100 text-amber-900 rounded-br-none' 
-                          : 'bg-white border border-amber-200 text-gray-800 rounded-bl-none shadow-sm'
-                      }`}>
-                        {message.content}
-                      </div>
-                      <div className={`text-xs mt-1 text-gray-500 ${message.role === 'user' ? 'text-right' : 'text-left'}`}>
-                        {message.role === 'user' ? 'You' : 'ChatBuddy'}
-                      </div>
-                    </div>
-                  ))
-                )}
-
-                {loading && (
-                  <div className="mb-4 mr-auto max-w-3/4">
-                    <div className="p-3 rounded-lg bg-white border border-amber-200 text-gray-800 rounded-bl-none shadow-sm flex items-center space-x-2">
-                      <div className="dot-flashing"></div>
-                    </div>
-                  </div>
-                )}
+    <>
+      <AnimatePresence onExitComplete={() => buttonRef.current?.focus()}>
+        {open && (
+          <motion.section
+            role="dialog"
+            aria-label="Ask Socialish"
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 8, transition: { duration: 0.15, ease: EASE_OUT } }}
+            transition={{ duration: 0.22, ease: EASE_OUT }}
+            style={{ transformOrigin: 'bottom left' }}
+            className="paper-card fixed inset-x-3 bottom-3 z-50 flex max-h-[min(36rem,calc(100dvh-1.5rem))] flex-col overflow-hidden sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-[23rem]"
+          >
+            <header className="flex items-center gap-3 border-b border-paper-line bg-[var(--accent-soft)] px-4 py-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-ink)] text-paper-card">
+                <Sparkles size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-darumadrop text-xl leading-tight text-ink">Ask Socialish</p>
+                <p className="text-xs font-bold text-ink-soft">No rush. Reply whenever.</p>
               </div>
+              {history.length > 0 && (
+                <button type="button" onClick={clear} aria-label="Clear conversation" className="rounded-full p-2 text-ink-soft transition-colors hover:bg-paper-card/70 hover:text-ink">
+                  <Trash2 size={18} />
+                </button>
+              )}
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close chat" className="rounded-full p-2 text-ink-soft transition-colors hover:bg-paper-card/70 hover:text-ink">
+                <X size={20} />
+              </button>
+            </header>
 
-              {/* Input Area */}
-              <div className="border-t border-gray-200 p-3 bg-white rounded-b-lg">
-                <div className="flex items-end space-x-2">
-                  <textarea
-                    rows="3"
-                    className="flex-grow p-2 border rounded-lg border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none"
-                    placeholder="Type your message... (Press Enter to send)"
-                    value={question}
-                    onChange={(e) => setQuestion(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        askGemini();
-                      }
-                    }}
-                  />
-                  <button
-                    onClick={askGemini}
-                    className={`p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors ${
-                      loading || !question.trim() 
-                        ? 'bg-amber-300 text-amber-800 cursor-not-allowed' 
-                        : 'bg-amber-800 text-white hover:bg-amber-700'
-                    }`}
-                    disabled={loading || !question.trim()}
-                    aria-label="Send message"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
-                    </svg>
-                  </button>
+            <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-paper px-4 py-4" aria-live="polite">
+              {history.length === 0 && (
+                <div className="py-4 text-center">
+                  <p className="font-darumadrop text-2xl text-ink">Hi there 🌿</p>
+                  <p className="mx-auto mt-1 max-w-[16rem] text-sm text-ink-soft">A quiet place to think out loud. Ask anything, or start with one of these:</p>
+                  <div className="mt-4 flex flex-col items-center gap-2">
+                    {SUGGESTIONS.map((s) => (
+                      <button key={s} type="button" onClick={() => send(s)} className="chip text-sm">{s}</button>
+                    ))}
+                  </div>
                 </div>
-                
-                {chatHistory.length > 0 && (
-                  <div className="mt-2 text-right">
-                    <button
-                      onClick={clearHistory}
-                      className="text-xs text-amber-800 hover:underline"
-                      aria-label="Clear conversation history"
-                    >
-                      Clear conversation
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      ) : (
-        /* Floating button to toggle ChatBot visibility - only shown when chat is not visible */
-        <button
-          onClick={() => {
-            setIsChatVisible(true);
-            // When opening the chat, ensure we scroll to bottom after it renders
-            setTimeout(scrollToBottom, 300);
-          }}
-          className="fixed bottom-4 left-4 z-40 h-14 min-w-14 px-4 rounded-full bg-amber-800 text-white flex items-center justify-center gap-2 font-extrabold shadow-lg hover:bg-amber-700 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400 transition-all"
-          aria-label="Ask Socialish"
-        >
-          <svg className="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
-          </svg>
-          <span className="hidden sm:inline pr-1">Ask Socialish</span>
-        </button>
-      )}
+              )}
+              {history.map((m, i) => (
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT }}
+                  className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <p className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-[0.95rem] leading-snug ${m.role === 'user' ? 'rounded-br-md bg-[var(--accent-ink)] text-paper-card' : 'rounded-bl-md border border-paper-line bg-paper-card text-ink'}`}>
+                    {m.content}
+                  </p>
+                </motion.div>
+              ))}
+              {thinking && (
+                <div className="flex justify-start" aria-label="Socialish is typing">
+                  <span className="flex gap-1 rounded-2xl rounded-bl-md border border-paper-line bg-paper-card px-4 py-3">
+                    {[0, 1, 2].map((d) => <span key={d} className="typing-dot h-2 w-2 rounded-full bg-[var(--accent)]" style={{ animationDelay: `${d * 0.15}s` }} />)}
+                  </span>
+                </div>
+              )}
+            </div>
 
-      {/* CSS for loading animation and custom scrollbar */}
-      <style>{`
-        .dot-flashing {
-          position: relative;
-          width: 10px;
-          height: 10px;
-          border-radius: 5px;
-          background-color: #b45309;
-          color: #b45309;
-          animation: dot-flashing 1s infinite linear alternate;
-          animation-delay: 0.5s;
-        }
-        .dot-flashing::before, .dot-flashing::after {
-          content: '';
-          display: inline-block;
-          position: absolute;
-          top: 0;
-        }
-        .dot-flashing::before {
-          left: -15px;
-          width: 10px;
-          height: 10px;
-          border-radius: 5px;
-          background-color: #b45309;
-          color: #b45309;
-          animation: dot-flashing 1s infinite alternate;
-          animation-delay: 0s;
-        }
-        .dot-flashing::after {
-          left: 15px;
-          width: 10px;
-          height: 10px;
-          border-radius: 5px;
-          background-color: #b45309;
-          color: #b45309;
-          animation: dot-flashing 1s infinite alternate;
-          animation-delay: 1s;
-        }
-        @keyframes dot-flashing {
-          0% {
-            background-color: #b45309;
-          }
-          50%, 100% {
-            background-color: rgba(180, 83, 9, 0.2);
-          }
-        }
-        
-        /* Custom scrollbar styling */
-        .scrollbar-thin::-webkit-scrollbar {
-          width: 6px;
-        }
-        .scrollbar-thumb-amber-300::-webkit-scrollbar-thumb {
-          background-color: #d97706;
-          border-radius: 3px;
-        }
-        .scrollbar-track-amber-50::-webkit-scrollbar-track {
-          background-color: #fffbeb;
-        }
-        /* For Firefox */
-        .scrollbar-thin {
-          scrollbar-width: thin;
-          scrollbar-color: #d97706 #fffbeb;
-        }
-      `}</style>
-    </div>
+            <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-end gap-2 border-t border-paper-line bg-paper-card p-3">
+              <label htmlFor="chat-input" className="sr-only">Message</label>
+              <textarea
+                id="chat-input"
+                ref={inputRef}
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                placeholder="Type a message…"
+                className="paper-input max-h-32 min-h-[44px] flex-1 resize-none [field-sizing:content]"
+              />
+              <button type="submit" disabled={!draft.trim() || thinking} aria-label="Send" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-ink)] text-paper-card transition-[transform,opacity] duration-150 active:scale-95 disabled:opacity-40">
+                <ArrowUp size={20} />
+              </button>
+            </form>
+          </motion.section>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {!open && (
+          <motion.button
+            ref={buttonRef}
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Ask Socialish"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
+            className="fixed bottom-4 left-4 z-40 flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-[var(--accent-ink)] px-4 font-extrabold text-paper-card shadow-lg transition-shadow hover:shadow-xl sm:bottom-5 sm:left-5"
+          >
+            <MessageCircle size={22} className="shrink-0" />
+            <span className="hidden pr-1 sm:inline">Ask Socialish</span>
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
-
-export default ChatBotPage;

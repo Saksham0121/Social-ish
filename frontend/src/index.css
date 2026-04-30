@@ -399,3 +399,14 @@ body {
   .breathe-ring { animation: breathe-fade 8s ease-in-out infinite; }
   @keyframes breathe-fade { 50% { opacity: 0.5; } }
 }
+
+/* Chat: three soft dots while Socialish is "typing". */
+.typing-dot { animation: typing-dot 1s ease-in-out infinite; }
+@keyframes typing-dot {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot { animation: typing-fade 1s ease-in-out infinite; }
+  @keyframes typing-fade { 50% { opacity: 0.4; } }
+}
