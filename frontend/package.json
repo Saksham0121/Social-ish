@@ -51,5 +51,8 @@
   "bugs": {
     "url": "https://github.com/Saksham0121/Social-ish/issues"
   },
-  "homepage": "https://github.com/Saksham0121/Social-ish#readme"
+  "homepage": "https://github.com/Saksham0121/Social-ish#readme",
+  "engines": {
+    "node": "24.x"
+  }
 }

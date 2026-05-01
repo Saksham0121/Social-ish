@@ -7,7 +7,9 @@ import flappyCabinet from '../Assets/flappy_bird_cabinet.png';
 import puzzleCabinet from '../Assets/puzzleCabinet.png';
 import cabinet2048 from '../Assets/2048cabinet.png';
 import snakeCabinet from '../Assets/snake cabinet.png';
-import arcadeMusic from '../Assets/gamesaudio.mp3';
+import { audioUrl } from '../lib/audio';
+
+const arcadeMusic = audioUrl('gamesaudio');
 
 const GAMES = [
   { id: 'flappy-bird', name: 'Paper Flight', icon: Bird, cabinet: flappyCabinet, route: '/games/flappy-bird', tags: ['Quick rounds', 'Reflex'], description: 'Tap to flutter a paper bird between the pillars. Simple, silly and oddly calming.', bestKey: 'flappyBest' },

@@ -22,6 +22,6 @@
 `npm run build` makes a demo build (`.env.production` sets `VITE_DEMO=true`): visitors are signed in as a guest and
 everything runs on sample people in the browser, using the real matching code from `../backend`.
 
-On Vercel: import the repo, set **Root Directory** to `frontend`, keep the Vite defaults, deploy. `vercel.json` handles page refreshes.
+To deploy (from `frontend/`): `vercel build --prod && vercel deploy --prebuilt --prod`. It builds on your machine, where `../backend` is available, and uploads only the finished site. `vercel.json` handles page refreshes.
 
 To build against a real backend instead, set `VITE_DEMO=false` and `VITE_API_BASE_URL=<your api url>`.

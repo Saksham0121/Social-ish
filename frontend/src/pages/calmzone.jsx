@@ -7,22 +7,24 @@ import {
 } from 'lucide-react';
 import PageShell from '../components/PageShell';
 import Segmented from '../components/Segmented';
-import rainSrc from '../Assets/calmzoneassets/rainfall_thunder.mp3';
-import oceanSrc from '../Assets/calmzoneassets/ocean_waves.mp3';
-import forestSrc from '../Assets/calmzoneassets/forest_ambience.mp3';
-import windSrc from '../Assets/calmzoneassets/winter_winds.mp3';
-import cafeSrc from '../Assets/calmzoneassets/cafe_sounds.mp3';
-import citySrc from '../Assets/calmzoneassets/city_sounds.mp3';
-import whiteSrc from '../Assets/calmzoneassets/white_noise.mp3';
-import greenSrc from '../Assets/calmzoneassets/green_noise.mp3';
-import pianoSrc from '../Assets/calmzoneassets/piano_melody.mp3';
-import guitarSrc from '../Assets/calmzoneassets/acoustic_guitar.mp3';
-import sitarSrc from '../Assets/calmzoneassets/sitar_melody.mp3';
-import synthSrc from '../Assets/calmzoneassets/ambient_synth.mp3';
-import breathingSrc from '../Assets/calmzoneassets/breathing_exercise.mp3';
-import bodyScanSrc from '../Assets/calmzoneassets/body_scan.mp3';
-import mindfulnessSrc from '../Assets/calmzoneassets/mindfullness_meditation.mp3';
-import sleepSrc from '../Assets/calmzoneassets/sleep_meditation.mp3';
+import { audioUrl } from '../lib/audio';
+
+const rainSrc = audioUrl('rainfall_thunder');
+const oceanSrc = audioUrl('ocean_waves');
+const forestSrc = audioUrl('forest_ambience');
+const windSrc = audioUrl('winter_winds');
+const cafeSrc = audioUrl('cafe_sounds');
+const citySrc = audioUrl('city_sounds');
+const whiteSrc = audioUrl('white_noise');
+const greenSrc = audioUrl('green_noise');
+const pianoSrc = audioUrl('piano_melody');
+const guitarSrc = audioUrl('acoustic_guitar');
+const sitarSrc = audioUrl('sitar_melody');
+const synthSrc = audioUrl('ambient_synth');
+const breathingSrc = audioUrl('breathing_exercise');
+const bodyScanSrc = audioUrl('body_scan');
+const mindfulnessSrc = audioUrl('mindfullness_meditation');
+const sleepSrc = audioUrl('sleep_meditation');
 
 const TABS = [
   { value: 'breathe', label: 'Breathe', icon: Wind },
