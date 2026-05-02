@@ -18,11 +18,13 @@ const SignupForm = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // The single place that leaves this page once signed in. It runs only when the user changes:
+  // re-running on every location change looped against the page-exit animation.
   useEffect(() => {
     if (currentUser) {
       navigate(redirectTo, { replace: true });
     }
-  }, [currentUser, navigate, redirectTo]);
+  }, [currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,7 +33,6 @@ const SignupForm = () => {
 
     try {
       await signup({ fullName, username, email, password });
-      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message || 'An error occurred during signup.');
     } finally {
@@ -140,13 +141,15 @@ const SignupForm = () => {
                 </button>
               </form>
 
-              <div className="my-4">
-                <div className="flex items-center gap-3 text-sm text-gray-600">
-                  <div className="h-px flex-1 bg-gray-400" />
-                  <span>or</span>
-                  <div className="h-px flex-1 bg-gray-400" />
+              {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                <div className="my-4">
+                  <div className="flex items-center gap-3 text-sm text-gray-600">
+                    <div className="h-px flex-1 bg-gray-400" />
+                    <span>or</span>
+                    <div className="h-px flex-1 bg-gray-400" />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <GoogleSignInButton
                 disabled={loading}
@@ -154,7 +157,6 @@ const SignupForm = () => {
                   try {
                     setLoading(true);
                     await loginWithGoogle(credential);
-                    navigate(redirectTo, { replace: true });
                   } catch (err) {
                     setError(err.message || 'Google signup failed.');
                   } finally {

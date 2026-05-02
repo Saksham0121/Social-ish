@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/authContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import { DEMO } from '../lib/api';
 import loginleftwalaImg from '../Assets/loginleftwala.png';
 import bgSocialishImg from '../Assets/bgSocialish.png';
 
@@ -15,11 +16,13 @@ const LoginPage = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // The single place that leaves this page once signed in. It runs only when the user changes:
+  // re-running on every location change looped against the page-exit animation.
   useEffect(() => {
     if (currentUser) {
       navigate(redirectTo, { replace: true });
     }
-  }, [currentUser, navigate, redirectTo]);
+  }, [currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -28,7 +31,6 @@ const LoginPage = () => {
 
     try {
       await login({ usernameOrEmail, password });
-      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message || 'Failed to log in.');
     } finally {
@@ -41,7 +43,6 @@ const LoginPage = () => {
     setLoading(true);
     try {
       await loginWithGoogle(credential);
-      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message || 'Google sign-in failed.');
     } finally {
@@ -79,6 +80,20 @@ const LoginPage = () => {
               <h1 className="text-3xl sm:text-4xl font-sacramento-regular mb-6 sm:mb-10 text-center sm:text-left sm:-translate-y-10 text-gray-800">
                 Welcome Back!
               </h1>
+
+              {DEMO && (
+                <div className="mb-5 rounded-2xl border border-dashed border-[#B8925A] bg-[#F3E3C4] p-4">
+                  <p className="font-bold text-gray-800">This is a demo</p>
+                  <p className="text-sm text-gray-700">Any username and password will work, or skip straight in.</p>
+                  <button
+                    type="button"
+                    onClick={() => { setUsernameOrEmail('guest'); login({ usernameOrEmail: 'guest', password: 'demo' }); }}
+                    className="mt-3 w-full rounded-xl bg-[#7A5320] p-3 font-bold text-white transition hover:bg-[#654419]"
+                  >
+                    Continue as guest
+                  </button>
+                </div>
+              )}
 
               {error && <div className="mb-4 p-2 bg-red-100 text-red-700 rounded">{error}</div>}
 
@@ -125,13 +140,15 @@ const LoginPage = () => {
                 </button>
               </form>
 
-              <div className="my-4">
-                <div className="flex items-center gap-3 text-sm text-gray-600">
-                  <div className="h-px flex-1 bg-gray-400" />
-                  <span>or</span>
-                  <div className="h-px flex-1 bg-gray-400" />
+              {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                <div className="my-4">
+                  <div className="flex items-center gap-3 text-sm text-gray-600">
+                    <div className="h-px flex-1 bg-gray-400" />
+                    <span>or</span>
+                    <div className="h-px flex-1 bg-gray-400" />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <GoogleSignInButton
                 disabled={loading}

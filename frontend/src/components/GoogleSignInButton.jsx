@@ -53,13 +53,8 @@ const GoogleSignInButton = ({ onCredential, onError, disabled = false }) => {
     };
   }, [onCredential, onError]);
 
-  if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) {
-    return (
-      <p className="text-sm text-amber-900">
-        Add `VITE_GOOGLE_CLIENT_ID` to enable Google login.
-      </p>
-    );
-  }
+  // No client ID configured (e.g. the demo): show nothing rather than a setup note to visitors.
+  if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) return null;
 
   return (
     <div className={disabled ? 'pointer-events-none opacity-60' : ''}>
