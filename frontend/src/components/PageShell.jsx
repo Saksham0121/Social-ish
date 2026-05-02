@@ -11,7 +11,8 @@ const ACCENTS = {
   people: { accent: '#CF7F5B', ink: '#8A4027', soft: '#F5DFD3' },
   interests: { accent: '#D29AA3', ink: '#85414D', soft: '#F4E1E3' },
   profile: { accent: '#C9A27A', ink: '#7A5432', soft: '#F2E6D6' },
-  help: { accent: '#93B4C4', ink: '#3F6274', soft: '#E1ECF1' }
+  help: { accent: '#93B4C4', ink: '#3F6274', soft: '#E1ECF1' },
+  about: { accent: '#DAAA64', ink: '#7A5320', soft: '#F3E3C4' }
 };
 
 export default function PageShell({ accent = 'calm', tint, title, subtitle, icon: Icon, actions, children, width = 'max-w-5xl', back = { to: '/', label: 'Home' } }) {

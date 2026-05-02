@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Send } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { ArrowUp, MessagesSquare, Search } from 'lucide-react';
+import PageShell from '../components/PageShell';
 import { apiRequest, connectSocket } from '../lib/api';
 import { useAuth } from '../contexts/authContext';
 import { AVATARS as profileOptions } from '../data/avatars';
 
+const EASE_OUT = [0.23, 1, 0.32, 1];
+
 
 function ChatComponent() {
   const { currentUser } = useAuth();
+  const { state } = useLocation();
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -29,16 +35,16 @@ function ChatComponent() {
       try {
         const response = await apiRequest('/api/users/friends');
         setContacts(response.friends || []);
-        if (response.friends?.length) {
-          setCurrentChat(response.friends[0]);
-        }
+        // Opened from a friend's chat button? Start on them; otherwise the first friend.
+        const friends = response.friends || [];
+        setCurrentChat(friends.find((f) => f._id === state?.friendId) || friends[0] || null);
       } finally {
         setLoading(false);
       }
     };
 
     fetchFriends();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- pick the starting friend once, on open
 
   useEffect(() => {
     if (!socket || !currentUser) return;
@@ -99,7 +105,9 @@ function ChatComponent() {
       const conversationKey = [currentUser._id, currentChat._id].sort().join('_');
       localStorage.setItem(`chat_conversation_${conversationKey}`, JSON.stringify(messages));
     }
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Scroll only the message list, never the whole page.
+    const list = messagesEndRef.current?.parentElement;
+    list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }, [messages, currentChat, currentUser]);
 
   const sendMessage = (e) => {
@@ -124,82 +132,101 @@ function ChatComponent() {
     contact.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  if (loading) {
-    return <div className="min-h-screen flex items-center justify-center">Loading chat...</div>;
-  }
+  const mine = (message) => message.sender === currentUser?._id;
 
   return (
-    <div className="min-h-screen bg-[#f7efe4] p-4 md:p-8">
-      <div className="max-w-6xl mx-auto bg-white rounded-3xl shadow-xl overflow-hidden grid md:grid-cols-[320px_1fr] min-h-[80vh]">
-        <aside className="border-r p-4">
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-3 text-gray-400" size={18} />
-            <input
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search friends"
-              className="w-full rounded-xl border py-2 pl-10 pr-3"
-            />
-          </div>
+    <PageShell accent="people" title="Chats" icon={MessagesSquare} subtitle="Slow, low-pressure conversations. Reply whenever you like." back={{ to: '/friendspage', label: 'Friends' }} width="max-w-5xl">
+      {loading ? (
+        <div className="paper-card h-[60vh] animate-pulse opacity-60" />
+      ) : contacts.length === 0 ? (
+        <div className="paper-card mx-auto max-w-md p-8 text-center">
+          <p className="font-darumadrop text-2xl text-ink">No one to chat with yet</p>
+          <p className="mt-1 text-ink-soft">Once someone accepts your friend request, you can talk here.</p>
+          <Link to="/findpeople" className="btn-primary mt-4">Find my people</Link>
+        </div>
+      ) : (
+        <div className="paper-card grid h-[min(70vh,40rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] overflow-hidden md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-1">
+          <aside className="border-b border-paper-line bg-paper/60 p-3 md:border-b-0 md:border-r" aria-label="Conversations">
+            <label className="relative mb-3 hidden md:block">
+              <span className="sr-only">Search friends</span>
+              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
+              <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search friends" className="paper-input !min-h-[40px] !rounded-full pl-9 text-sm" />
+            </label>
+            <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] md:flex-col md:overflow-visible">
+              {filteredContacts.map((contact) => {
+                const active = currentChat?._id === contact._id;
+                return (
+                  <button
+                    key={contact._id}
+                    type="button"
+                    onClick={() => setCurrentChat(contact)}
+                    aria-pressed={active}
+                    className={`flex shrink-0 items-center gap-3 rounded-2xl p-2.5 text-left transition-colors duration-200 md:w-full ${active ? 'bg-[var(--accent-soft)]' : 'hover:bg-paper-card'}`}
+                  >
+                    <span className="relative shrink-0">
+                      <img src={profileOptions[contact.profilePictureIndex || 0]} alt="" className="h-11 w-11 rounded-full object-cover" />
+                      {contact.isOnline && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-[#8FAE8B] ring-2 ring-paper-card" aria-label="online" />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-extrabold text-ink">{contact.name}</span>
+                      <span className="hidden text-xs text-ink-faint md:block">{contact.isOnline ? 'Online' : 'Away'}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
 
-          <div className="space-y-2">
-            {filteredContacts.map((contact) => (
-              <button
-                key={contact._id}
-                onClick={() => setCurrentChat(contact)}
-                className={`w-full flex items-center gap-3 rounded-xl p-3 text-left ${currentChat?._id === contact._id ? 'bg-stone-100' : 'hover:bg-stone-50'}`}
-              >
-                <img src={profileOptions[contact.profilePictureIndex || 0]} alt={contact.name} className="w-12 h-12 rounded-full object-cover" />
-                <div>
-                  <p className="font-semibold">{contact.name}</p>
-                  <p className="text-xs text-gray-500">{contact.isOnline ? 'Online' : 'Offline'}</p>
-                </div>
+          <section className="flex min-h-0 flex-col" aria-label={`Conversation with ${currentChat?.name || 'nobody'}`}>
+            <header className="flex items-center gap-3 border-b border-paper-line px-5 py-3">
+              <p className="font-darumadrop text-2xl text-ink">{currentChat?.name}</p>
+              <p className="text-sm text-ink-faint" aria-live="polite">{isTyping ? 'typing…' : ''}</p>
+            </header>
+
+            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-paper/40 px-4 py-4">
+              {messages.length === 0 && (
+                <p className="mx-auto mt-8 max-w-xs text-center text-ink-soft">Say hi to {currentChat?.name.split(' ')[0]}. Short is perfectly fine.</p>
+              )}
+              {messages.map((message) => (
+                <motion.div
+                  key={message.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT }}
+                  className={`flex ${mine(message) ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div className={`max-w-[78%] rounded-2xl px-4 py-2.5 ${mine(message) ? 'rounded-br-md bg-[var(--accent-ink)] text-paper-card' : 'rounded-bl-md border border-paper-line bg-paper-card text-ink'}`}>
+                    <p className="whitespace-pre-wrap">{message.text}</p>
+                    <p className="mt-0.5 text-right text-[0.7rem] opacity-60">{message.time}</p>
+                  </div>
+                </motion.div>
+              ))}
+              <div ref={messagesEndRef} />
+            </div>
+
+            <form onSubmit={sendMessage} className="flex gap-2 border-t border-paper-line bg-paper-card p-3">
+              <label htmlFor="chat-message" className="sr-only">Message</label>
+              <input
+                id="chat-message"
+                value={newMessage}
+                onChange={(e) => {
+                  setNewMessage(e.target.value);
+                  if (socket && currentChat && currentUser) {
+                    socket.emit('typing', { sender: currentUser._id, receiver: currentChat._id, isTyping: e.target.value.trim() !== '' });
+                  }
+                }}
+                placeholder="Write a message…"
+                autoComplete="off"
+                className="paper-input min-w-0 flex-1"
+              />
+              <button type="submit" disabled={!newMessage.trim()} aria-label="Send" className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[var(--accent-ink)] text-paper-card transition-[transform,opacity] duration-150 active:scale-95 disabled:opacity-40">
+                <ArrowUp size={20} />
               </button>
-            ))}
-          </div>
-        </aside>
-
-        <section className="flex flex-col">
-          <div className="border-b p-4">
-            <h1 className="text-xl font-semibold">{currentChat?.name || 'Select a friend'}</h1>
-            {isTyping && <p className="text-sm text-gray-500">Typing...</p>}
-          </div>
-
-          <div className="flex-1 p-4 overflow-y-auto space-y-3">
-            {messages.map((message) => (
-              <div key={message.id} className={`flex ${message.sender === currentUser?._id ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[70%] rounded-2xl px-4 py-3 ${message.sender === currentUser?._id ? 'bg-black text-white' : 'bg-stone-100 text-stone-900'}`}>
-                  <p>{message.text}</p>
-                  <p className="mt-1 text-xs opacity-70">{message.time}</p>
-                </div>
-              </div>
-            ))}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <form onSubmit={sendMessage} className="border-t p-4 flex gap-3">
-            <input
-              value={newMessage}
-              onChange={(e) => {
-                setNewMessage(e.target.value);
-                if (socket && currentChat && currentUser) {
-                  socket.emit('typing', {
-                    sender: currentUser._id,
-                    receiver: currentChat._id,
-                    isTyping: e.target.value.trim() !== ''
-                  });
-                }
-              }}
-              placeholder="Write a message"
-              className="flex-1 rounded-xl border px-4 py-3"
-            />
-            <button type="submit" className="rounded-xl bg-black px-4 py-3 text-white">
-              <Send size={18} />
-            </button>
-          </form>
-        </section>
-      </div>
-    </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </PageShell>
   );
 }
 
