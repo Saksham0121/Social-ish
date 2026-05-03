@@ -71,18 +71,19 @@
   .flipped::after {
     opacity: 0;
   }
-/* Home feature collage: phones get a vertical overlapping deck, wider screens a 4:3 canvas that scales as one piece. */
+/* Home feature collage: phones get a tidy two-column grid, wider screens a 4:3 canvas that scales as one piece. */
 .collage {
-  display: flex;
-  flex-direction: column;
-  padding: 0.5rem 0 3rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem 0.9rem;
+  padding: 0.5rem 0.25rem 3rem;
   isolation: isolate; /* keep card layers below the navbar menu */
 }
 
 .collage-card {
   position: relative;
   display: block;
-  width: 72%;
+  width: 100%;
   z-index: var(--z);
   /* --mx/--my (−1..1) come from the pointer; deeper cards drift further */
   transform: translate(calc(var(--mx, 0) * var(--z) * 3px), calc(var(--my, 0) * var(--z) * 3px)) rotate(var(--r));
@@ -95,9 +96,19 @@
     z-index 0s linear 260ms;
 }
 
-.collage-card:nth-child(odd) { align-self: flex-start; }
-.collage-card:nth-child(even) { align-self: flex-end; }
-.collage-card + .collage-card { margin-top: -20vw; }
+/* Phones: every card gets the same square slot; the art fits inside so its drawn frame is never cropped. */
+.collage-card {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.collage-card > img {
+  max-height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
 
 .collage-card:active { transform: rotate(var(--r)) scale(0.98); }
 
@@ -123,6 +134,12 @@
     top: var(--t);
     width: var(--w);
     margin: 0;
+    aspect-ratio: auto;
+    display: block;
+  }
+  .collage-card > img {
+    width: 100%;
+    max-height: none;
   }
 }
 
@@ -331,8 +348,12 @@
   transform: rotate(-8deg);
   box-shadow: 0 6px 12px -6px rgba(58, 34, 14, 0.6);
 }
+/* Phone grid: card titles sit at the top, so the sticker goes on the bottom corner. */
+@media (max-width: 639px) {
+  .card-badge { top: auto; bottom: 0.4rem; left: 0; }
+}
 
-/* Little paper tag with live info, revealed on hover/focus (hidden on the phone deck, where cards overlap). */
+/* Little paper tag with live info, revealed on hover/focus (hidden on phones, which have no hover). */
 .card-note {
   position: absolute;
   left: 50%;
